@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import type { QuarantineFile } from '../types';
+import { isExpired } from './quarantine-generator';
 
 function escapeRegExp(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -24,9 +25,13 @@ export function getQuarantinedPattern(quarantineFile?: string): RegExp | undefin
 
   const data: QuarantineFile = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
 
-  if (!data.entries || data.entries.length === 0) {
+  // An entry past its expiresAt no longer excludes its test: the run reports the
+  // expiry and the noExpiredQuarantine gate flags it, so the test must run again.
+  const active = (data.entries ?? []).filter(e => !isExpired(e, Date.now()));
+
+  if (active.length === 0) {
     return undefined;
   }
 
-  return new RegExp(data.entries.map(entryPattern).join('|'));
+  return new RegExp(active.map(entryPattern).join('|'));
 }

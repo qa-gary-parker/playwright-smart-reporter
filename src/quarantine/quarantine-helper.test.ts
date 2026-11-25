@@ -91,4 +91,21 @@ describe('getQuarantinedPattern', () => {
     expect(pattern.test(titlePath('a.spec.js', 'pays (fast)'))).toBe(true);
     expect(pattern.test(titlePath('a.spec.js', 'pays fast'))).toBe(false);
   });
+
+  it('excludes entries past their expiresAt', () => {
+    const file = writeQuarantine(dir, [
+      { testId: 'a.spec.js::pays', title: 'pays', file: 'a.spec.js', expiresAt: '2020-01-01T00:00:00.000Z' },
+      { testId: 'a.spec.js::ships', title: 'ships', file: 'a.spec.js', expiresAt: '2999-01-01T00:00:00.000Z' },
+    ]);
+    const pattern = getQuarantinedPattern(file)!;
+    expect(pattern.test(titlePath('a.spec.js', 'ships'))).toBe(true);
+    expect(pattern.test(titlePath('a.spec.js', 'pays'))).toBe(false);
+  });
+
+  it('returns undefined when every entry is expired', () => {
+    const file = writeQuarantine(dir, [
+      { testId: 'a.spec.js::pays', title: 'pays', file: 'a.spec.js', expiresAt: '2020-01-01T00:00:00.000Z' },
+    ]);
+    expect(getQuarantinedPattern(file)).toBeUndefined();
+  });
 });
