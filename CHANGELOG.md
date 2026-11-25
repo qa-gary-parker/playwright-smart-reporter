@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- **Default file locations** (#93). With no path, `serve` and `getQuarantinedPattern` also look one folder down, so they find files written under `testDir: './tests'`. Thanks @Contributerr27.
+
 ## [4.0.2] - 2026-12-23
 
 ### Fixed
