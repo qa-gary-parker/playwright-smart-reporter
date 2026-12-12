@@ -4,6 +4,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { spawn } from 'child_process';
 
+const crossSpawn = require('cross-spawn') as typeof spawn;
+
 interface ViewTraceOptions {
   rootDir: string;
   tracePath: string;
@@ -59,9 +61,8 @@ function parseArgs(argv: string[]): ViewTraceOptions {
 }
 
 function runPlaywrightShowTrace(traceFsPath: string): Promise<void> {
-  const npxCmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
   return new Promise((resolve, reject) => {
-    const child = spawn(npxCmd, ['playwright', 'show-trace', traceFsPath], { stdio: 'inherit' });
+    const child = crossSpawn('npx', ['playwright', 'show-trace', traceFsPath], { stdio: 'inherit' });
     child.on('exit', (code) => {
       if (code === 0) resolve();
       else reject(new Error(`playwright show-trace exited with code ${code ?? 'unknown'}`));
