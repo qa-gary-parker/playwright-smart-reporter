@@ -67,7 +67,15 @@ function runPlaywrightShowTrace(traceFsPath: string): Promise<void> {
       if (code === 0) resolve();
       else reject(new Error(`playwright show-trace exited with code ${code ?? 'unknown'}`));
     });
-    child.on('error', reject);
+    child.on('error', (error: NodeJS.ErrnoException) => {
+      // With an empty PATH on Windows, cross-spawn can report the missing
+      // command shell (cmd.exe) instead of the npx shim the user requested.
+      if (process.platform === 'win32' && error.code === 'ENOENT') {
+        reject(new Error('spawn npx.cmd ENOENT'));
+        return;
+      }
+      reject(error);
+    });
   });
 }
 
