@@ -125,6 +125,7 @@
     "@jridgewell/trace-mapping": "0.3.31",
     "@modelcontextprotocol/sdk": "1.32.0",
     "adm-zip": "^0.6.1",
+    "cross-spawn": "^7.1.2",
     "pdfkit": "^0.16.0",
     "v8-to-istanbul": "^9.3.0"
   }
