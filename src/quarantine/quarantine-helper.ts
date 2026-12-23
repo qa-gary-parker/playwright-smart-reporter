@@ -6,14 +6,18 @@ function escapeRegExp(str: string): string {
   return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-// Playwright matches grep/grepInvert against the test's full title path (file,
-// describe blocks, title, tags), so anchor each entry to its own file and the
-// end of its title path. A bare title substring would exclude every test, in
-// any file, whose path merely contains it.
+// Entry files are relative to rootDir, or to the project root with relativeToCwd, so leading folders
+// are optional: "tests/a.spec.ts" also matches "a.spec.ts".
+function filePattern(file: string): string {
+  const [name, ...dirs] = file.split(/[\\/]/).filter(p => p !== '..').map(escapeRegExp).reverse();
+  return dirs.reverse().reduce((prefix, dir) => `(?:${prefix}${dir}[\\\\/])?`, '') + name;
+}
+
+// Playwright greps "<project> <file> <describe> <title> <tags>", joined with spaces. Match the entry's
+// own file and the end of the title path, so a test that only contains the title still runs.
 function entryPattern(e: { title: string; file?: string }): string {
-  const title = escapeRegExp(e.title);
-  const anchored = `(?:^|\\s)${title}(?:\\s+@[\\w-]+)*$`;
-  return e.file ? `${escapeRegExp(e.file)}.*${anchored}` : anchored;
+  const title = `\\s${escapeRegExp(e.title)}(?:\\s+@(?:quarantine\\([^)]*\\)|\\S+))*$`;
+  return e.file ? `(?:^|\\s)${filePattern(e.file)}(?=\\s).*${title}` : title;
 }
 
 export function getQuarantinedPattern(quarantineFile?: string): RegExp | undefined {

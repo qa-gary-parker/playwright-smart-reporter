@@ -13,9 +13,9 @@ function writeQuarantine(dir: string, entries: unknown[]): string {
   return file;
 }
 
-// Playwright's grep target looks like "a.spec.js:3:1 › describe › title @tag"
+// Playwright greps "<project> <file> <describe> <title> <tags>", joined with spaces
 function titlePath(file: string, ...parts: string[]): string {
-  return `${file}:3:1 › ${parts.join(' › ')}`;
+  return ` chromium ${file} ${parts.join(' ')}`;
 }
 
 describe('getQuarantinedPattern', () => {
@@ -107,5 +107,26 @@ describe('getQuarantinedPattern', () => {
       { testId: 'a.spec.js::pays', title: 'pays', file: 'a.spec.js', expiresAt: '2020-01-01T00:00:00.000Z' },
     ]);
     expect(getQuarantinedPattern(file)).toBeUndefined();
+  });
+
+  it.each(['@quarantine(PAY-14)', '@quarantine(https://jira.example.com/browse/PAY-14)', '@quarantine(PAY-14, PAY-15)'])('matches a test tagged %s', (tag) => {
+    const file = writeQuarantine(dir, [{ testId: 'a.spec.js::pays', title: 'pays', file: 'a.spec.js' }]);
+    expect(getQuarantinedPattern(file)!.test(titlePath('a.spec.js', 'pays', '@smoke', tag, '@fast'))).toBe(true);
+  });
+
+  // relativeToCwd writes files relative to the project root; Playwright greps paths relative to rootDir
+  it('matches when the entry file is relative to the project root', () => {
+    const file = writeQuarantine(dir, [{ testId: 'tests/e2e/a.spec.js::pays', title: 'pays', file: 'tests/e2e/a.spec.js' }]);
+    const pattern = getQuarantinedPattern(file)!;
+    expect(pattern.test(titlePath('tests/e2e/a.spec.js', 'pays'))).toBe(true);
+    expect(pattern.test(titlePath('e2e/a.spec.js', 'pays'))).toBe(true);
+    expect(pattern.test(titlePath('other/a.spec.js', 'pays'))).toBe(false);
+  });
+
+  it('does not match a file in another folder or with a longer name', () => {
+    const file = writeQuarantine(dir, [{ testId: 'a.spec.js::pays', title: 'pays', file: 'a.spec.js' }]);
+    const pattern = getQuarantinedPattern(file)!;
+    expect(pattern.test(titlePath('q/a.spec.js', 'pays'))).toBe(false);
+    expect(pattern.test(titlePath('data.spec.js', 'pays'))).toBe(false);
   });
 });

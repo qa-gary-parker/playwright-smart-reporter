@@ -5,6 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import type { FullConfig, FullResult, Suite, TestCase, TestResult } from '@playwright/test/reporter';
 import SmartReporter, { mergeHistories } from './smart-reporter';
+import { QualityGateEvaluator } from './gates/quality-gate-evaluator';
 import type { JsonExportData } from './generators/json-exporter';
 import type { HistoryRunFile, QualityGateConfig, RunSummary, SmartReporterOptions, TestHistory, TestHistoryEntry } from './types';
 
@@ -283,6 +284,25 @@ describe('mergeHistories', () => {
 
       expect(counts(read('output.json'))).toEqual({ entries: { a: 3, b: 3 }, summaries: [['run-1', 2], ['run-2', 2], ['run-3', 2]] });
     });
+  });
+});
+
+describe('quality gates', () => {
+  it('fails the run when gate evaluation throws, even when every test passed', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'smart-gates-'));
+    const exitCode = process.exitCode;
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(QualityGateEvaluator.prototype, 'evaluate').mockImplementation(() => { throw new Error('boom'); });
+    try {
+      const reporter = new SmartReporter({ qualityGates: { maxFailures: 0 } });
+      reporter.onBegin({ rootDir: dir } as FullConfig, { allTests: () => [] } as unknown as Suite);
+      expect(await reporter.onEnd({ status: 'passed', duration: 5 } as FullResult)).toEqual({ status: 'failed' });
+    } finally {
+      process.exitCode = exitCode;
+      vi.restoreAllMocks();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

@@ -790,6 +790,7 @@ class SmartReporter implements Reporter {
 
     // Quarantine - before the gates, which read expiry, and before HTML generation so badges/cards embed in report
     let quarantineResult: QuarantineFile | undefined;
+    let quarantineFailed = false;
     let quarantinedTestIds: Set<string> | undefined;
     let quarantineChanges: QuarantineEvent[] = [];
     if (this.options.quarantine?.enabled) {
@@ -800,19 +801,22 @@ class SmartReporter implements Reporter {
         quarantineChanges = quarantineEvents(previous, quarantineResult, Date.parse(quarantineResult.generatedAt));
         quarantinedTestIds = new Set(quarantineResult.entries.map(e => e.testId));
       } catch (err) {
+        quarantineFailed = true;
         console.warn('⚠️  Quarantine generation failed:', err);
       }
     }
 
     // Quality gates - evaluate BEFORE HTML generation so results embed in report
     let qualityGateResult: QualityGateResult | undefined;
+    let gatesFailed = false;
     if (this.options.qualityGates) {
       try {
         const evaluator = new QualityGateEvaluator();
         const clusters = clustering ? failureClusters.map((c) => ({ testIds: c.tests.map((t) => t.testId), tracking: c.tracking })) : undefined;
-        qualityGateResult = evaluator.evaluate(this.options.qualityGates, this.results, comparison, coverage?.summary, clusters, quarantineResult);
+        qualityGateResult = evaluator.evaluate(this.options.qualityGates, this.results, comparison, coverage?.summary, clusters, quarantineFailed ? null : quarantineResult);
       } catch (err) {
-        console.warn('⚠️  Quality gate evaluation failed:', err);
+        gatesFailed = true;
+        console.error('❌ Quality gate evaluation failed, so the run fails:', err);
       }
     }
 
@@ -1017,10 +1021,11 @@ class SmartReporter implements Reporter {
     let status: FullResult['status'] | undefined;
     if (qualityGateResult) {
       console.log(formatGateReport(qualityGateResult));
-      if (!qualityGateResult.passed) {
-        process.exitCode = 1;
-        status = 'failed';
-      }
+      gatesFailed = !qualityGateResult.passed;
+    }
+    if (gatesFailed) {
+      process.exitCode = 1;
+      status = 'failed';
     }
 
     // Quarantine - log results (file already written above)

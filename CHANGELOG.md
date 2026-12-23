@@ -4,8 +4,21 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [4.0.2] - 2026-12-23
+
 ### Fixed
+- **Quarantine pattern** (#92). `getQuarantinedPattern` matched any test whose title path contained a quarantined title. It now matches the title at the end of the path, in the entry's own file. A test declared in a shared helper file is not matched, because its entry names the helper, not the spec file. Thanks @Contributerr27.
+- **Expired quarantine entries** (#94). `getQuarantinedPattern` leaves out entries past their `expiresAt`, so those tests run again. Thanks @Contributerr27.
+- **Gates fail closed.** An error during quality gate evaluation now fails the run; it only logged a warning. `noExpiredQuarantine` fails when quarantine is on but its data cannot be read, for example a manual file that is not valid JSON; it was skipped.
+- **`claude-cli` provider on Windows** (#91). The empty `--tools` value was dropped, and the CLI exited with "argument missing". Thanks @Contributerr27.
+- **Trace viewer on Windows** (#90). `view-trace` failed with `spawn EINVAL`. Thanks @prakash888kp.
+- **Quarantine docs** (#95). The README said that gates can exclude quarantined tests; no gate does. It now shows how to leave quarantined tests out of a run. Thanks @Contributerr27.
 - **Index source maps in coverage** (#89). Source maps with top-level `sections` (Turbopack production builds) are flattened to one map, so coverage maps back to the original files instead of the generated chunks. A malformed index map now warns "invalid index source map sections" instead of "not a version 3 source map".
+
+## [4.0.1] - 2026-11-11
+
+### Security
+- Updated `adm-zip`, the MCP SDK and `vitest` past published advisories (#81).
 
 ## [4.0.0] - 2026-10-21
 

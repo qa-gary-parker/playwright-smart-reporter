@@ -939,6 +939,13 @@ describe('QualityGateEvaluator', () => {
       ]);
     });
 
+    it('fails when the quarantine data could not be read', () => {
+      expect(evaluator.evaluate({ noExpiredQuarantine: true }, [], undefined, undefined, undefined, null)).toEqual({
+        passed: false,
+        rules: [{ rule: 'noExpiredQuarantine', passed: false, actual: 'unreadable', threshold: '≤ 0' }],
+      });
+    });
+
     it('works as a rules entry with an id and warn severity', () => {
       const config: QualityGateConfig = { rules: [{ id: 'quarantine expiry', noExpiredQuarantine: true, severity: 'warn' }] };
       validateQualityGates(config);

@@ -157,6 +157,11 @@ export async function callOpenAICompatible(
 
 const secs = (ms: number) => `${+(ms / 1000).toFixed(1)}s`;
 
+// With shell: true (Windows), Node joins the args unquoted, so an empty value would be dropped.
+export function claudeCliToolsValue(platform: NodeJS.Platform): string {
+  return platform === 'win32' ? '""' : '';
+}
+
 /**
  * AI-powered analysis for test failures and recommendations.
  * Bring your own API key (ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY), use a Claude
@@ -165,20 +170,6 @@ const secs = (ms: number) => `${+(ms / 1000).toFixed(1)}s`;
  * An unreachable or slow provider skips the remaining analysis with one warning; it never fails the run.
  * Every prompt is redacted (secret env values, credential pairs, tokens) before it is sent.
  */
-/**
- * Value passed after `--tools` when spawning the Claude CLI.
- *
- * On Windows the CLI is a .cmd shim, so spawn runs through a shell
- * (`shell: true`), which concatenates the args without quoting and drops an
- * empty-string argument entirely. That left `--tools` with no value and the
- * CLI exited with "option '--tools <tools...>' argument missing". The quoted
- * empty string survives the concatenation; other platforms spawn without a
- * shell and keep the plain empty string.
- */
-export function claudeCliToolsValue(platform: NodeJS.Platform): string {
-  return platform === 'win32' ? '\"\"' : '';
-}
-
 export class AIAnalyzer {
   private provider?: ResolvedAIProvider;
   private configProblem = false;

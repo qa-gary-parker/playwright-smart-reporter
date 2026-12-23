@@ -6,6 +6,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { divergenceSummary } from '../../src/analyzers/attempt-compare';
+import { getQuarantinedPattern } from '../../src/quarantine/quarantine-helper';
 import type { ReportData } from '../../src/report-data/schema';
 
 // Runs example/acceptance through the built reporter (dist/) with the options under test.
@@ -194,6 +195,30 @@ describe('quarantine', () => {
 
     expect(run.status).toBe(1);
     expect(run.output).toContain('  ✗ No expired quarantine 1 ≤ 0\n');
+  });
+
+  it('fails the noExpiredQuarantine gate when the manual quarantine file is not valid JSON', () => {
+    const out = path.join(tmp, 'quarantine-broken');
+    const manualFile = path.join(out, 'quarantine.manual.json');
+    fs.mkdirSync(out, { recursive: true });
+    fs.writeFileSync(manualFile, '{');
+    const run = runSuite(out, { quarantine: { enabled: true, manualFile }, qualityGates: { noExpiredQuarantine: true } }, ['--grep', 'passes$']);
+
+    expect(run.status).toBe(1);
+    expect(run.output).toContain('  ✗ No expired quarantine unreadable ≤ 0\n');
+  });
+
+  it.each([false, true])('getQuarantinedPattern leaves only the quarantined tests out of the next run (relativeToCwd: %s)', (relativeToCwd) => {
+    const out = path.join(tmp, `quarantine-apply-${relativeToCwd}`);
+    const outputFile = path.join(out, 'quarantine.json');
+    const env = { ACCEPTANCE_MATCH: '{quarantine,suite}.fixtures.ts' };
+    const titles = () => reportData(fs.readFileSync(path.join(out, 'smart-report.html'), 'utf8')).tests.map((t) => t.title);
+    runSuite(out, { relativeToCwd, quarantine: { enabled: true, outputFile } }, [], 'test', env);
+    const before = titles();
+    expect(before).toEqual(expect.arrayContaining(['pays by card', 'refunds', 'passes']));
+
+    runSuite(out, { relativeToCwd }, ['--grep-invert', getQuarantinedPattern(outputFile)!.source], 'test', env);
+    expect(titles()).toEqual(before.filter((t) => t !== 'pays by card' && t !== 'refunds'));
   });
 
   it('gives the report an empty quarantine, not none, when quarantine is on and no test qualifies', () => {

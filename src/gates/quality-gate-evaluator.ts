@@ -103,7 +103,7 @@ export class QualityGateEvaluator {
     comparison?: RunComparison,
     coverage?: CoverageSummary,
     clusters?: GateClusters,
-    quarantine?: QuarantineFile,
+    quarantine?: QuarantineFile | null,
   ): QualityGateResult {
     const { rules: entries = [], ...flat } = config;
     const rules = this.evaluateRules(flat, results, comparison, coverage, clusters, quarantine);
@@ -131,7 +131,7 @@ export class QualityGateEvaluator {
     comparison?: RunComparison,
     coverage?: CoverageSummary,
     clusters?: GateClusters,
-    quarantine?: QuarantineFile,
+    quarantine?: QuarantineFile | null,
   ): QualityGateRuleResult[] {
     const rules: QualityGateRuleResult[] = [];
     const stats = computeRunStats(results);
@@ -198,7 +198,11 @@ export class QualityGateEvaluator {
   }
 
   // As of the run that wrote the quarantine file, so a gate run later gives the same result.
-  private evaluateNoExpiredQuarantine(quarantine?: QuarantineFile): QualityGateRuleResult {
+  // null: quarantine is on but its data could not be read, so expiry is unknown and the rule fails.
+  private evaluateNoExpiredQuarantine(quarantine?: QuarantineFile | null): QualityGateRuleResult {
+    if (quarantine === null) {
+      return { rule: 'noExpiredQuarantine', passed: false, actual: 'unreadable', threshold: '≤ 0' };
+    }
     if (!quarantine) {
       return { rule: 'noExpiredQuarantine', passed: true, actual: 'N/A', threshold: '≤ 0', skipped: true, skipReason: 'no quarantine data' };
     }
