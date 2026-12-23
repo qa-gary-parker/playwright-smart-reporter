@@ -99,7 +99,7 @@ export class QuarantineGenerator {
   }
 
   read(outputDir: string): QuarantineFile | undefined {
-    return readQuarantineFile(this.getOutputPath(outputDir));
+    return readJsonFile<QuarantineFile>(this.getOutputPath(outputDir));
   }
 
   getOutputPath(outputDir: string): string {
@@ -141,8 +141,15 @@ function readJsonFile<T>(filePath: string): T | undefined {
   }
 }
 
+// For the gates: a file of another shape is an error, so it cannot pass noExpiredQuarantine
 export function readQuarantineFile(filePath: string): QuarantineFile | undefined {
-  return readJsonFile<QuarantineFile>(filePath);
+  const file = readJsonFile<Partial<QuarantineFile> | null>(filePath);
+  if (file === undefined) return undefined;
+  const { generatedAt, entries } = file ?? {};
+  if (Number.isNaN(Date.parse(String(generatedAt))) || !Array.isArray(entries) || entries.some(e => typeof e !== 'object' || e === null)) {
+    throw new Error(`${filePath} is not a quarantine file: it needs a generatedAt date and a list of entries`);
+  }
+  return file as QuarantineFile;
 }
 
 // @quarantine(<ticket>) as a tag, or a { type: 'quarantine', description: '<ticket>' } annotation

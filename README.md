@@ -210,7 +210,7 @@ Tabs filter by All, Screenshots, Videos, and Traces, with counts. Screenshots an
 
 ### Matrix
 
-Matrix shows when the run has two or more projects. It lists the tests whose outcome is not the same in every project, with one cell per project (up to 100 tests). Click a cell to open that test.
+Matrix shows when the run has two or more projects. It lists the tests whose outcome is not the same in every project they ran in, with one cell per project (up to 100 tests). The cell is empty for a project where the test did not run. Click a cell to open that test.
 
 Environment insights above the matrix name failures that point at an environment, also in `environmentInsights` in the JSON export:
 
@@ -1347,7 +1347,7 @@ Each run saves two things beside `historyFile`:
 
 How the reporter uses them:
 
-- **Shared folder:** runs that share the folder do not lose each other's results. The reporter rebuilds the index under a lock, `test-history.json.lock`. A run waits up to 10 seconds for the lock. A lock older than 30 seconds was left by a run that crashed, so the next run takes it over. When a run cannot get the lock, its run file stays, and the next run adds it to the index.
+- **Shared folder:** runs that share the folder do not lose each other's results. The reporter rebuilds the index under a lock, `test-history.json.lock`. A run waits up to 10 seconds for the lock. The run that holds the lock refreshes it every 5 seconds. A lock older than 30 seconds was left by a run that crashed, so the next run takes it over. When a run cannot get the lock, its run file stays, and the next run adds it to the index.
 - **Copied run files:** when a run starts, it also reads the run files that the index does not list yet. So copying run files from other shards or machines into `test-history.runs/` merges them.
 - **Shards:** the run files of one `runId` combine into one run, with the totals of all shards.
 - **Retention:** `maxHistoryRuns` (default 10) is the only setting. The reporter deletes the run files of older runs. With `enableHistoryDrilldown`, it also deletes their `history-runs/` snapshots.
@@ -1710,6 +1710,7 @@ npx playwright-smart-reporter-merge-history \
 
 - The command also reads the run files in the `.runs` folder beside each input file, for example `shard1/test-history.runs/`.
 - It keeps a run that several inputs restored from one cache once, and combines the shards of one run.
+- Two inputs can have a run file with the same name. When the files share a test, they are two attempts of one job, and the later one is kept. When they share no test, they are two jobs with the same `runId`, and they combine into one run.
 - It writes one complete history file. `-n` is short for `--max-runs`.
 
 ## CSP-Safe Mode

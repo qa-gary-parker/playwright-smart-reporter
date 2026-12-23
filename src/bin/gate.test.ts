@@ -246,6 +246,20 @@ describe('gate CLI (src/bin/gate.ts) flags', () => {
       .toMatchObject({ status: 1, stderr: `Error: ${truncated} is not valid JSON: Unexpected end of JSON input` });
   });
 
+  it.each([
+    ['{}', {}],
+    ['null', null],
+    ['an array', []],
+    ['entries that are not a list', { generatedAt: '2026-10-21T00:00:00.000Z', entries: {} }],
+    ['an entry that is not an object', { generatedAt: '2026-10-21T00:00:00.000Z', entries: [null] }],
+    ['no generatedAt', { entries: [] }],
+  ])('names the quarantine file when it holds %s', (_, content) => {
+    const file = writeJson('wrong-shape-quarantine.json', content);
+
+    expect(runGate(['--input', 'scanned-data.json', '--no-expired-quarantine', '--quarantine-file', file]))
+      .toMatchObject({ status: 1, stderr: `Error: ${file} is not a quarantine file: it needs a generatedAt date and a list of entries` });
+  });
+
   it('says why --min-stability-grade is skipped when no test has a grade', () => {
     const { status, stdout } = runGate(['--input', 'scoped-data.json', '--min-stability-grade', 'B']);
     expect(status).toBe(0);

@@ -12,9 +12,8 @@ export function Matrix() {
   const browsers = new Map(d.tests.map((t) => [t.project, t.browser]));
   const rows = new Map<string, Map<string, ReportTest>>();
   for (const t of d.tests) if (t.project) rows.set(environmentRowKey(t), (rows.get(environmentRowKey(t)) ?? new Map()).set(t.project, t));
-  const status = (t?: ReportTest) => (t ? displayStatus(t) : 'did not run');
-  // The tests whose outcome is not the same in every project
-  const differing = [...rows.values()].filter((r) => new Set(projects.map((p) => status(r.get(p)))).size > 1).slice(0, 100);
+  // The tests whose outcome is not the same in every project they ran in
+  const differing = [...rows.values()].filter((r) => new Set([...r.values()].map(displayStatus)).size > 1).slice(0, 100);
   const insights = d.environmentInsights ?? [];
   const cols = { gridTemplateColumns: `repeat(${projects.length}, 96px)` };
   return (
@@ -40,7 +39,7 @@ export function Matrix() {
         )}
       </Panel>
       {differing.length === 0 ? (
-        <p class="panel__empty">Every test had the same outcome in every project.</p>
+        <p class="panel__empty">Every test had the same outcome in every project it ran in.</p>
       ) : (
         <div class="heatmap" role="table" aria-label="Outcome of each test in each project, for the tests whose outcome differs between projects">
           <div class="heatmap__row" role="row">
@@ -65,7 +64,7 @@ export function Matrix() {
                     const t = r.get(p);
                     return (
                       <span role="cell" aria-label={t ? undefined : `${p}: did not run`}>
-                        {t && <a class={`heatmap__cell seg-${TONE[displayStatus(t)]}`} href={formatRoute({ view: 'queue', queue: 'all', q: '', test: t.testId })} title={`${p}: ${status(t)}`} aria-label={`${p}: ${status(t)}`} />}
+                        {t && <a class={`heatmap__cell seg-${TONE[displayStatus(t)]}`} href={formatRoute({ view: 'queue', queue: 'all', q: '', test: t.testId })} title={`${p}: ${displayStatus(t)}`} aria-label={`${p}: ${displayStatus(t)}`} />}
                       </span>
                     );
                   })}

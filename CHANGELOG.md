@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- **Quarantine file in the gate CLI.** `--quarantine-file` with JSON that is not a quarantine file, such as `{}`, crashed with a TypeError. A file without `generatedAt` passed `noExpiredQuarantine`. Both now exit 1 with an error that names the file.
+- **Matrix.** A test that ran in only some projects was listed as different. Matrix now compares only the projects a test ran in.
+- **`merge-history` with one `runId` in several jobs.** Two jobs that ran different tests with the same `runId` option kept only the later job's run file. Both are now kept and combined.
+- **History lock.** A run that held the lock for more than 30 seconds could lose it to another run; it now keeps the lock fresh. Two runs that found the same crashed lock could both take it over; only one can now.
+
 ## [4.0.3] - 2026-12-23
 
 ### Fixed
