@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 - **Default file locations** (#93). With no path, `serve` and `getQuarantinedPattern` also look one folder down, so they find files written under `testDir: './tests'`. Thanks @Contributerr27.
+- **`serve` on Windows.** The root URL returned 404. It now opens the report.
 
 ## [4.0.2] - 2026-12-23
 

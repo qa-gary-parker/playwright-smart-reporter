@@ -434,7 +434,7 @@ function main(): void {
     const safePath = path.normalize(urlPath).replace(/^(\.\.[/\\])+/, '');
 
     // Default to report file
-    const requestedFile = safePath === '/' ? file : safePath.replace(/^\//, '');
+    const requestedFile = urlPath === '/' ? file : safePath.replace(/^\//, '');
     const filePath = path.join(dir, requestedFile);
 
     // Security: ensure we don't serve files outside the report directory
