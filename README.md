@@ -893,7 +893,7 @@ export default defineConfig({
 });
 ```
 
-The reporter writes the file under Playwright's `rootDir` (your `testDir`), so pass that path, as above with the default `testDir: './tests'` scaffold. Without an argument the helper looks for `.smart-quarantine.json` at the project root (the current directory). Entries past their `expiresAt` are ignored, so a test runs again once its quarantine lapses, and the pattern matches each quarantined test in its own file only. To run a quarantined test on purpose, use `grep`/`grepInvert` on the command line for that run.
+The reporter writes the file under Playwright's `rootDir` (your `testDir`), so pass that path, as above with the default `testDir: './tests'` scaffold. Without an argument the helper looks for `.smart-quarantine.json` in the current directory, then in its direct subfolders in alphabetical order. In a monorepo, pass the path. Entries past their `expiresAt` are ignored, so a test runs again once its quarantine lapses, and the pattern matches each quarantined test in its own file only. To run a quarantined test on purpose, use `grep`/`grepInvert` on the command line for that run.
 
 Quarantined tests appear in the Quarantined queue and in the Quarantine panel in Insights.
 
@@ -1415,6 +1415,8 @@ test('payment flow', async ({ page }) => {
 
 History must persist between runs for flakiness detection and trends to work. Caching `test-history.json` is enough for one job. The `test-history.runs/` folder matters only when you [combine shards from separate machines](#sharded-runs).
 
+The reporter resolves `outputFile`, `historyFile` and the quarantine file against Playwright's `rootDir` (your `testDir`), so with the default `npm init playwright` scaffold (`testDir: './tests'`) they land in `tests/`. The snippets below cache `test-history.json` at the project root, which matches a root-level `testDir` or `relativeToCwd: true`. With a `testDir` such as `tests/`, either set `relativeToCwd: true` to write the files at the project root, or change every cached path below to match, e.g. `tests/test-history.json` and `tests/test-history.runs/`. The same applies to the GitHub Action's `data` input (e.g. `tests/smart-report-data.json`, see [GitHub Pull Requests](#github-pull-requests)).
+
 #### GitHub Actions
 
 ```yaml
@@ -1575,7 +1577,7 @@ jobs:
           name: smart-report
           path: smart-report.html
 
-      - uses: qa-gary-parker/playwright-smart-reporter@v4.0.2
+      - uses: qa-gary-parker/playwright-smart-reporter@v4.0.3
         if: always()
         with:
           data: smart-report-data.json
@@ -1584,7 +1586,7 @@ jobs:
 
 | Input | Default | Description |
 |---|---|---|
-| `data` | `smart-report-data.json` | Path to the JSON export |
+| `data` | `smart-report-data.json` | Path to the JSON export, resolved from the project root. When the reporter writes under `testDir` (the `rootDir` default), point it there, e.g. `tests/smart-report-data.json`, or set `relativeToCwd: true` |
 | `report-url` | workflow run page | Link to the uploaded report |
 | `github-token` | `github.token` | Token for the pull request comment |
 | `issues` | `false` | Open one issue per new failure cluster. See [GitHub Issues](#github-issues) |
@@ -1612,7 +1614,7 @@ The `github` command can open one GitHub issue for each New failure cluster (see
       issues: write
     steps:
       # ...
-      - uses: qa-gary-parker/playwright-smart-reporter@v4.0.2
+      - uses: qa-gary-parker/playwright-smart-reporter@v4.0.3
         if: always() && github.ref == 'refs/heads/main'
         with:
           data: smart-report-data.json
