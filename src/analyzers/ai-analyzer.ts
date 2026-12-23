@@ -157,6 +157,11 @@ export async function callOpenAICompatible(
 
 const secs = (ms: number) => `${+(ms / 1000).toFixed(1)}s`;
 
+// With shell: true (Windows), Node joins the args unquoted, so an empty value would be dropped.
+export function claudeCliToolsValue(platform: NodeJS.Platform): string {
+  return platform === 'win32' ? '""' : '';
+}
+
 /**
  * AI-powered analysis for test failures and recommendations.
  * Bring your own API key (ANTHROPIC_API_KEY, OPENAI_API_KEY, GEMINI_API_KEY), use a Claude
@@ -435,7 +440,7 @@ export class AIAnalyzer {
     return new Promise((resolve, reject) => {
       // --restricted --tools "" makes the CLI text-in/text-out like the HTTP providers:
       // failure text can contain untrusted page content, so no tools may run.
-      const child = spawn('claude', ['-p', '--output-format', 'text', '--model', p.model, '--restricted', '--tools', ''], {
+      const child = spawn('claude', ['-p', '--output-format', 'text', '--model', p.model, '--restricted', '--tools', claudeCliToolsValue(process.platform)], {
         stdio: ['pipe', 'pipe', 'pipe'],
         // npm installs the CLI as a .cmd shim on Windows, which spawn only resolves via a shell
         shell: process.platform === 'win32',

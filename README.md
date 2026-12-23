@@ -766,7 +766,7 @@ reporter: [
 ]
 ```
 
-The result shows in the top bar and in the Quality gate panel in Insights, and is logged at the end of the run. A breached gate fails the Playwright run (exit code `1`), even when every test passed.
+The result shows in the top bar and in the Quality gate panel in Insights, and is logged at the end of the run. A breached gate fails the Playwright run (exit code `1`), even when every test passed. So does an error while the gates are evaluated.
 
 `noNewFailures` counts tests that failed now and passed in the baseline run. It also counts a failing test that did not run in the baseline run, including a new test with no history, so a run compared with a partial baseline does not pass by default.
 
@@ -776,7 +776,7 @@ The result shows in the top bar and in the Quality gate panel in Insights, and i
 
 `maxDurationRegression: 20` fails the gate when the tests run more than 20% longer than the median of their passing runs. It adds up the tests that passed and have 5 passing runs, this run included (the tests that get a duration trend), so one test's jitter does not decide the gate. It is skipped when no test has that history.
 
-`noExpiredQuarantine: true` fails the gate when a [quarantine](#flaky-test-quarantine) entry was past its `expiresAt` when the run wrote the quarantine file. It is skipped when there is no quarantine data: quarantine is off, or the CLI finds no quarantine file.
+`noExpiredQuarantine: true` fails the gate when a [quarantine](#flaky-test-quarantine) entry was past its `expiresAt` when the run wrote the quarantine file. It also fails when quarantine is on but its data cannot be read, for example a manual file that is not valid JSON. It is skipped when there is no quarantine data: quarantine is off, or the CLI finds no quarantine file.
 
 `minPassRate` uses the pass rate described under [Insights](#insights), and `maxFlakyRate` counts flaky tests out of the same tests that ran. When every test was skipped, both rules are skipped, not passed. A notification `maxPassRate` condition does not fire for such a run, and `{{passRate}}` in a notification `template` renders as `n/a`, so a template written as `{{passRate}}%` shows `n/a%`.
 
@@ -816,7 +816,7 @@ To pass the rules as flags instead of a file, call the standalone script: `node 
 
 ### Flaky Test Quarantine
 
-Automatically detect and quarantine chronically flaky tests. Quarantined tests are tracked in a JSON file and can be excluded from gate failures:
+Automatically detect and quarantine chronically flaky tests. Quarantined tests are tracked in a JSON file, and the `noExpiredQuarantine` gate fails the run when an entry stays past its `expiresAt` (the other gates count quarantined tests like any other):
 
 ```typescript
 reporter: [
@@ -878,6 +878,22 @@ Quarantine changes:
 quarantined: "pays by card" in checkout.spec.ts, PAY-12, @acme/payments
 released: "logs in" in login.spec.ts
 ```
+
+#### Applying quarantine
+
+Quarantining a test records it; keeping it out of the run is a separate step. The `playwright-smart-reporter/quarantine` export builds the exclusion pattern from the quarantine file:
+
+```typescript
+import { defineConfig } from '@playwright/test';
+import { getQuarantinedPattern } from 'playwright-smart-reporter/quarantine';
+
+export default defineConfig({
+  grepInvert: getQuarantinedPattern('tests/.smart-quarantine.json'),
+  // ...
+});
+```
+
+The reporter writes the file under Playwright's `rootDir` (your `testDir`), so pass that path, as above with the default `testDir: './tests'` scaffold. Without an argument the helper looks for `.smart-quarantine.json` at the project root (the current directory). Entries past their `expiresAt` are ignored, so a test runs again once its quarantine lapses, and the pattern matches each quarantined test in its own file only. To run a quarantined test on purpose, use `grep`/`grepInvert` on the command line for that run.
 
 Quarantined tests appear in the Quarantined queue and in the Quarantine panel in Insights.
 
@@ -1559,7 +1575,7 @@ jobs:
           name: smart-report
           path: smart-report.html
 
-      - uses: qa-gary-parker/playwright-smart-reporter@v4.0.0
+      - uses: qa-gary-parker/playwright-smart-reporter@v4.0.2
         if: always()
         with:
           data: smart-report-data.json
@@ -1596,7 +1612,7 @@ The `github` command can open one GitHub issue for each New failure cluster (see
       issues: write
     steps:
       # ...
-      - uses: qa-gary-parker/playwright-smart-reporter@v4.0.0
+      - uses: qa-gary-parker/playwright-smart-reporter@v4.0.2
         if: always() && github.ref == 'refs/heads/main'
         with:
           data: smart-report-data.json
