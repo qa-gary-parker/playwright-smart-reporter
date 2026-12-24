@@ -557,3 +557,32 @@ test('the Failed card counts what noNewFailures counts: new failures, failing ne
   // The fixture's not-in-baseline group holds one failing and one passing test.
   await expect(page.getByRole('main').getByRole('link', { name: /^Failed/ })).toHaveText(/^Failed\s*14\s*2 new, 1 not in baseline$/);
 });
+
+test('Matrix lists the tests whose outcome differs between the projects they ran in', async ({ page }) => {
+  await page.addInitScript(() => {
+    let value: unknown;
+    type Data = { tests: Array<Record<string, unknown>> };
+    Object.defineProperty(window, '__SMART_DATA__', {
+      configurable: true,
+      get: () => value,
+      set: (d: Data) => {
+        const passing = d.tests.find((t) => t.outcome === 'expected')!;
+        const make = (title: string, project: string, passed = true) => ({
+          ...passing, testId: `[${project}] m.spec.ts::${title}`, title, project, status: passed ? 'passed' : 'failed', outcome: passed ? 'expected' : 'unexpected',
+        });
+        d.tests = [
+          make('runs in one project', 'chromium'),
+          make('same outcome', 'chromium'), make('same outcome', 'firefox'),
+          make('fails in firefox', 'chromium'), make('fails in firefox', 'firefox', false),
+          make('mobile only', 'webkit'),
+        ];
+        value = d;
+      },
+    });
+  });
+  await page.goto(url('mode=light', '#/matrix'));
+  const table = page.getByRole('table', { name: /^Outcome of each test in each project/ });
+  await expect(table.getByRole('rowheader')).toHaveText([/fails in firefox$/]);
+  await expect(table.getByRole('cell').getByRole('link')).toHaveCount(2);
+  await expect(table.getByRole('cell', { name: 'webkit: did not run' })).toHaveCount(1);
+});

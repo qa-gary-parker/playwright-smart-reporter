@@ -251,6 +251,34 @@ describe('mergeHistories', () => {
       expect(read('twice.json')).toEqual(read('once.json'));
     });
 
+    describe('run files with the same name in two folders', () => {
+      const job = (name: string, tests: string[], timestamp = at(3)) => {
+        const run: HistoryRunFile = {
+          version: 1,
+          summary: { ...summary(3, tests.length), timestamp },
+          tests: Object.fromEntries(tests.map((t) => [t, { ...entry(3), timestamp }])),
+        };
+        fs.mkdirSync(file(`${name}/test-history.runs`), { recursive: true });
+        fs.writeFileSync(file(`${name}/test-history.runs/run-3.json`), JSON.stringify(run));
+        return write(`${name}/test-history.json`, { runs: [], tests: Object.fromEntries(Object.entries(run.tests).map(([t, e]) => [t, [e]])), summaries: [run.summary] });
+      };
+
+      it('combines two jobs that ran different tests with the same runId', () => {
+        mergeHistories([job('chromium', ['a', 'b']), job('firefox', ['c'])], file('output.json'));
+
+        expect(counts(read('output.json'))).toEqual({ entries: { a: 1, b: 1, c: 1 }, summaries: [['run-3', 3]] });
+      });
+
+      it('keeps the later attempt of a job that ran again, beside the other job', () => {
+        const later = '2024-01-03T11:00:00.000Z';
+        mergeHistories([job('chromium', ['a', 'b']), job('firefox', ['c']), job('chromium-2', ['a', 'b'], later), job('firefox-old', ['c'], at(2))], file('output.json'));
+
+        const merged = read('output.json');
+        expect(counts(merged)).toEqual({ entries: { a: 1, b: 1, c: 1 }, summaries: [['run-3', 3]] });
+        expect([merged.tests.a[0].timestamp, merged.tests.c[0].timestamp]).toEqual([later, at(3)]);
+      });
+    });
+
     it('keeps the forecasts and drilldown snapshots of every run', () => {
       const one: TestHistory = { ...shard('a'), forecasts: { 'run-2': { a: 0.4 }, 'run-3': { a: 0.7 } } };
       const two: TestHistory = { ...shard('b'), forecasts: { 'run-2': { a: 0.4 }, 'run-3': { b: 0.2 } } };

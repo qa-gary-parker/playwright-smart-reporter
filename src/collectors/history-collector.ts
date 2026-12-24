@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { Worker } from 'worker_threads';
 import type { TestHistory, TestHistoryEntry, TestResultData, RunSummary, RunMetadata, SmartReporterOptions, RunSnapshotFile, TestResultSnapshot, HistoryRunFile } from '../types';
 import { detectCIInfo, isPassedTest, isSkippedTest, renderMarkdownLite } from '../utils';
 import { sanitizeFilename } from '../utils/sanitizers';
@@ -9,6 +10,7 @@ import { stepDurationsOf } from '../analyzers/causal-timeline';
 
 const LOCK_WAIT_MS = 10_000;
 const LOCK_STALE_MS = 30_000;
+const LOCK_REFRESH_MS = 5_000;
 
 /**
  * Manages test history persistence and retrieval
@@ -378,18 +380,42 @@ function withLock<T>(lockPath: string, fn: () => T): T {
       if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
     }
     // A run that crashed while holding the lock never deletes it
-    if (lockAge(lockPath) > LOCK_STALE_MS) {
-      fs.rmSync(lockPath, { force: true });
-      continue;
-    }
+    if (lockAge(lockPath) > LOCK_STALE_MS && removeStaleLock(lockPath)) continue;
     if (Date.now() >= deadline) throw new Error(`Timed out after ${LOCK_WAIT_MS / 1000} s waiting for ${lockPath}`);
     // updateHistory is synchronous, so sleep without returning to the event loop
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, wait);
   }
+  // fn is synchronous, so only another thread can keep the lock fresh while it runs
+  const refresh = new Worker(
+    `const { workerData: [file, ms] } = require('worker_threads');
+    setInterval(() => { try { require('fs').utimesSync(file, new Date(), new Date()); } catch {} }, ms);`,
+    { eval: true, workerData: [lockPath, LOCK_REFRESH_MS] },
+  );
+  refresh.unref();
   try {
     return fn();
   } finally {
+    void refresh.terminate();
     fs.rmSync(lockPath, { force: true });
+  }
+}
+
+// One run at a time removes a stale lock, and checks its age again first, so it cannot remove the
+// new lock of a run that got there before it. False when another run is removing it.
+function removeStaleLock(lockPath: string): boolean {
+  const guard = `${lockPath}.takeover`;
+  try {
+    fs.closeSync(fs.openSync(guard, 'wx'));
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+    if (lockAge(guard) > LOCK_STALE_MS) fs.rmSync(guard, { force: true });
+    return false;
+  }
+  try {
+    if (lockAge(lockPath) > LOCK_STALE_MS) fs.rmSync(lockPath, { force: true });
+    return true;
+  } finally {
+    fs.rmSync(guard, { force: true });
   }
 }
 
