@@ -1127,6 +1127,7 @@ reporter: [
     exportFailures: false,      // <name>-failures.json, redacted, for coding agents
     exportMetrics: false,       // true or { push: { url, format, headers } }: <name>-metrics.prom and .otlp.json (see Metrics Export)
     redact: false,              // true or { patterns }: mask secrets in every report file (see Redacting Report Files)
+    onData: undefined,          // (data) => data | void: edit the report data before it is written (see Editing Report Data)
     suspects: false,            // list the files changed since a new failure last passed, with git (see First Failing Commit and Suspects)
     qualityGates: {},           // { maxFailures, minPassRate, maxFlakyRate, minStabilityGrade, noNewFailures, maxA11yViolations, maxA11yCritical, maxA11ySerious, minCoverage, maxDurationRegression, noNewFlaky, noNewClusters, noExpiredQuarantine, rules }
     quarantine: {},             // { enabled, outputFile: '.smart-quarantine.json', threshold: 0.3, maxQuarantined: 50, manualFile: '.smart-quarantine.manual.json', expiresAfterDays }
@@ -1269,6 +1270,29 @@ The reporter writes report data one test at a time. `assetMode` sets where the d
 - The HTML loads the data file with `<script src>`, so the report still opens over `file://`.
 - Keep the data file next to the HTML when you copy, upload, or archive the report. Without it the page shows "report data is missing".
 - Each run logs the data size and location, for example `Report data: 7.0 MB, inline in the HTML`.
+
+### Editing Report Data
+
+`onData` is a function that gets the report data before the reporter writes it. Change the data in place, or return new data. The function can be async.
+
+```ts
+import type { ReportData } from 'playwright-smart-reporter';
+
+reporter: [
+  ['playwright-smart-reporter', {
+    onData: (data: ReportData) => {
+      for (const test of data.tests) {
+        if (test.file.includes('payments/')) test.tags = [...(test.tags ?? []), '@payments'];
+      }
+    },
+  }],
+],
+```
+
+- The HTML report and the failure bundle use the edited data. `exportPdfFull` prints the HTML report, so it does too.
+- The other exports, notifications, history and quality gates use the original data.
+- The reporter does not calculate totals again. If you remove a test, also change `data.summary`.
+- If the function throws, or returns something that is not report data, the reporter logs a warning and writes the original data. So do not use `onData` to remove secrets. Use [`redact`](#redacting-report-files).
 
 ### Redacting Report Files
 

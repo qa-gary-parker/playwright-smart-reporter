@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **`onData` option.** A function that edits the report data before the HTML report and the failure bundle are written. See [Editing Report Data](README.md#editing-report-data).
+
 ## [4.0.3] - 2026-12-23
 
 ### Fixed

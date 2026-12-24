@@ -89,7 +89,7 @@ import type { CIInfo } from './types';
 import { LiveWriter, generateLiveReportPage } from './live';
 import { resolveOwnership, type OwnerInfo } from './analyzers/ownership';
 import { addSuspects, failureCommits } from './analyzers/commit-range';
-import type { ReportCoverage } from './report-data/schema';
+import type { ReportCoverage, ReportData } from './report-data/schema';
 
 // ============================================================================
 // Smart Reporter
@@ -844,10 +844,11 @@ class SmartReporter implements Reporter {
     };
 
     const reportData = buildReportData(reportInput);
+    const editedData = await this.applyOnData(reportData);
     // A failed write must not skip history, exports, notifications, or gates below.
     let reportWritten = false;
     try {
-      const written = await writeReport(reportData, {
+      const written = await writeReport(editedData, {
         outputPath,
         assets: loadUiAssets(),
         cspSafe: this.options.cspSafe,
@@ -899,7 +900,7 @@ class SmartReporter implements Reporter {
 
     if (this.options.exportFailures) {
       try {
-        const failuresPath = writeFailureBundle(reportData, { outputDir: exportDir, rootDir: this.outputDir });
+        const failuresPath = writeFailureBundle(editedData, { outputDir: exportDir, rootDir: this.outputDir });
         console.log(`   Failure bundle: ${failuresPath}`);
       } catch (err) {
         console.warn('⚠️  Failure bundle export failed:', err);
@@ -1043,6 +1044,20 @@ class SmartReporter implements Reporter {
     return status ? { status } : undefined;
   }
 
+  // The hook gets a copy: report tests share nested objects with this.results, which history and the other exports read
+  private async applyOnData(data: ReportData): Promise<ReportData> {
+    if (!this.options.onData) return data;
+    try {
+      const copy = structuredClone(data);
+      const edited = (await this.options.onData(copy)) ?? copy;
+      if (!Array.isArray(edited.tests)) throw new TypeError('onData must return the report data, or nothing');
+      return edited;
+    } catch (err) {
+      console.warn('⚠️  onData failed, so the report has the original data:', err);
+      return data;
+    }
+  }
+
   // ============================================================================
   // Helper Methods
   // ============================================================================
@@ -1150,5 +1165,6 @@ export function mergeHistories(
 }
 
 export { withAccessibility } from './accessibility/a11y-config';
+export type { ReportData } from './report-data/schema';
 
 export default SmartReporter;
