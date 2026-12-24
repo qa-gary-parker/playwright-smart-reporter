@@ -160,6 +160,7 @@ export function buildReportData(input: ReportInput, now: number = Date.now()): R
         failures: !!options.exportFailures,
       },
       live: options.live?.enabled ? { jsonlFile: input.liveFile ?? options.live.outputFile ?? '.smart-live-results.jsonl' } : undefined,
+      ...(options.metadataColumns?.length && { metadataColumns: options.metadataColumns }),
     },
     summary,
     tests,

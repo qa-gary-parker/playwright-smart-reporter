@@ -205,6 +205,8 @@ export interface SmartReporterOptions {
   // Edit the report data before the HTML report and the failure bundle are written: change it in place, or return new data.
   // Other exports, history and gates do not use the edited data.
   onData?: (data: ReportData) => ReportData | void | Promise<ReportData | void>;
+  // Keys set with setMetadata() to show as columns in the test list, in this order
+  metadataColumns?: string[];
 }
 
 export interface MetricsPushConfig {
@@ -379,6 +381,9 @@ export interface AttemptRequestDiff {
 
 export type FlakinessStatus = 'stable' | 'unstable' | 'flaky' | 'failing' | 'insufficient-history';
 
+export type MetadataValue = string | number | boolean;
+export type TestMetadata = Record<string, MetadataValue>;
+
 export interface TestResultData {
   testId: string;
   title: string;
@@ -423,6 +428,7 @@ export interface TestResultData {
 
   // Annotations beyond tags (e.g., @slow, @fixme, custom annotations)
   annotations?: TestAnnotation[];
+  metadata?: TestMetadata;   // From setMetadata(), final attempt
 
   // NEW: Enhanced data
   retryInfo?: RetryInfo;

@@ -91,6 +91,8 @@ function FilterBar({ q, onChange }: { q: string; onChange: (q: string) => void }
   );
 }
 
+const metadataColumns = () => data.value.config.metadataColumns ?? [];
+
 function TestTree({ model, selected, onSelect, label }: { model: QueueModel; selected?: string; onSelect: (id: string) => void; label: string }) {
   const scroller = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
@@ -159,6 +161,7 @@ function TestTree({ model, selected, onSelect, label }: { model: QueueModel; sel
                   duration={formatDuration(it.test.duration)}
                   signals={it.test.signals.filter((s): s is Signal => (ROW_SIGNALS as string[]).includes(s))}
                   level={2}
+                  cells={metadataColumns().map((c) => ({ label: c, value: it.test.metadata?.[c]?.toString() }))}
                   selected={it.test.testId === selected}
                   onSelect={() => onSelect(it.test.testId)}
                 />
@@ -233,7 +236,14 @@ export function QueueView({ narrow }: { narrow: boolean }) {
       {model.tests.length === 0 ? (
         <EmptyState title={r.q ? 'No tests match this filter' : queue.empty} icon={r.q ? 'filter' : 'inbox'} action={r.q ? <Button size="sm" onClick={() => navigate({ ...r, q: '' })}>Clear filter</Button> : undefined} />
       ) : (
-        <TestTree model={model} selected={selectedId} onSelect={select} label={queue.label} />
+        <>
+          {metadataColumns().length > 0 && (
+            <div class="columns">
+              {metadataColumns().map((c) => <span class="row__cell" title={c}>{c}</span>)}
+            </div>
+          )}
+          <TestTree model={model} selected={selectedId} onSelect={select} label={queue.label} />
+        </>
       )}
     </div>
   );
@@ -247,5 +257,5 @@ export function QueueView({ narrow }: { narrow: boolean }) {
   );
 
   if (narrow) return r.test && selected ? detail : list;
-  return <SplitPane initial={440} min={320} max={720} start={list} end={detail} label="Resize test list" />;
+  return <SplitPane initial={Math.min(720, 440 + 80 * metadataColumns().length)} min={320} max={720} start={list} end={detail} label="Resize test list" />;
 }

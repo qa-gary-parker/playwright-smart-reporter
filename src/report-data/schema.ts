@@ -86,6 +86,7 @@ export interface ReportData {
     features: ReportFeatures;
     exports: { json: boolean; junit: boolean; pdf: boolean; pdfFull?: boolean; ctrf: boolean; failures: boolean };
     live?: { jsonlFile: string };
+    metadataColumns?: string[];
   };
   summary: ReportSummary;
   tests: ReportTest[];

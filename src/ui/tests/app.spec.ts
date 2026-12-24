@@ -586,3 +586,17 @@ test('Matrix lists the tests whose outcome differs between the projects they ran
   await expect(table.getByRole('cell').getByRole('link')).toHaveCount(2);
   await expect(table.getByRole('cell', { name: 'webkit: did not run' })).toHaveCount(1);
 });
+
+test('metadata columns line up under their headers, and a test without values has empty cells', async ({ page }) => {
+  await page.goto(url('mode=light&columns=team,build', '#/q/all'));
+  const headers = page.locator('.columns .row__cell');
+  await expect(headers).toHaveText(['team', 'build']);
+  const row = page.getByRole('treeitem').filter({ hasText: 'pays with a saved card' }).first();
+  await expect(row.locator('.row__cell')).toHaveText(['search', '412']);
+  await expect(page.locator('.row', { has: page.locator('.row__cell:empty') }).first().locator('.row__cell')).toHaveText(['', '']);
+  for (const i of [0, 1]) {
+    const [head, cell] = [await headers.nth(i).boundingBox(), await row.locator('.row__cell').nth(i).boundingBox()];
+    expect(cell!.x).toBe(head!.x);
+    expect(cell!.width).toBe(head!.width);
+  }
+});

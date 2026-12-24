@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 - **`onData` option.** A function that edits the report data before the HTML report and the failure bundle are written. See [Editing Report Data](README.md#editing-report-data).
+- **`setMetadata()` and `metadataColumns`.** Tests attach key/value data, and the keys you choose are columns in the test list. Every key is in the JSON export. See [Test Metadata and Columns](README.md#test-metadata-and-columns).
 
 ### Fixed
 - **Quarantine file in the gate CLI.** `--quarantine-file` with JSON that is not a quarantine file, such as `{}`, crashed with a TypeError. A file without `generatedAt` passed `noExpiredQuarantine`. Both now exit 1 with an error that names the file.

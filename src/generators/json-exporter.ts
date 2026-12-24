@@ -107,6 +107,7 @@ export interface JsonTestEntry {
   column?: number;
   errorLocation?: TestResultData['errorLocation'];
   commits?: TestResultData['commits'];
+  metadata?: TestResultData['metadata'];
 }
 
 /** A test read back from the JSON export, with the fields the quality gates use. */
@@ -207,6 +208,7 @@ export function exportJsonData(
     column: r.column,
     errorLocation: r.errorLocation,
     commits: r.commits,
+    metadata: r.metadata,
   }));
 
   const clusters: JsonClusterEntry[] | undefined = failureClusters?.map(c => ({

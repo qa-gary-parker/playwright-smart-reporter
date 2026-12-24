@@ -26,6 +26,10 @@
     "./coverage": {
       "types": "./dist/coverage/index.d.ts",
       "default": "./dist/coverage/index.js"
+    },
+    "./metadata": {
+      "types": "./dist/metadata/index.d.ts",
+      "default": "./dist/metadata/index.js"
     }
   },
   "files": [

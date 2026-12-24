@@ -172,6 +172,7 @@ describe('redactTestResult', () => {
     file: 'a.spec.ts',
     status: 'failed',
     duration: 5,
+    metadata: { note: `uses ${s}`, build: 412 },
     retry: 0,
     history: [],
     error: `Error: got ${s} back`,
@@ -196,7 +197,7 @@ describe('redactTestResult', () => {
     },
   });
 
-  it('redacts the error, snippet, AI prompt, step titles, timeline text and network URLs, and leaves the test id and title exact', () => {
+  it('redacts the error, snippet, AI prompt, step titles, metadata, timeline text and network URLs, and leaves the test id and title exact', () => {
     const actual = result(secret);
     redactTestResult(actual, createRedactor({ MY_API_TOKEN: secret }).string);
 
