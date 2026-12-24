@@ -1,4 +1,5 @@
 import type { TestCase, TestResult } from '@playwright/test/reporter';
+import type { ReportData } from './report-data/schema';
 
 // ============================================================================
 // Report Customisation
@@ -201,6 +202,9 @@ export interface SmartReporterOptions {
   exportMetrics?: boolean | { push?: MetricsPushConfig };
   // #73: list the files changed between the last pass and the first failure, from git in the local clone (default: false)
   suspects?: boolean;
+  // Edit the report data before the HTML report and the failure bundle are written: change it in place, or return new data.
+  // Other exports, history and gates do not use the edited data.
+  onData?: (data: ReportData) => ReportData | void | Promise<ReportData | void>;
 }
 
 export interface MetricsPushConfig {

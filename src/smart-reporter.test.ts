@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from 'vitest';
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -7,12 +7,19 @@ import type { FullConfig, FullResult, Suite, TestCase, TestResult } from '@playw
 import SmartReporter, { mergeHistories } from './smart-reporter';
 import { QualityGateEvaluator } from './gates/quality-gate-evaluator';
 import type { JsonExportData } from './generators/json-exporter';
+import type { ReportData } from './report-data/schema';
 import type { HistoryRunFile, QualityGateConfig, RunSummary, SmartReporterOptions, TestHistory, TestHistoryEntry } from './types';
 
 vi.mock('child_process', async (importOriginal) => {
   const actual = await importOriginal<typeof import('child_process')>();
   return { ...actual, execFileSync: vi.fn(actual.execFileSync) };
 });
+
+// The built UI files exist only in dist
+vi.mock('./report-data/writer', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./report-data/writer')>(),
+  loadUiAssets: () => ({ css: '', fonts: '', js: '' }),
+}));
 
 describe('SmartReporter options', () => {
   it('throws at creation on an unknown quality gate key, so a typo cannot pass the gate', () => {
@@ -331,6 +338,78 @@ describe('quality gates', () => {
       vi.restoreAllMocks();
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+describe('onData', () => {
+  let dir: string;
+  let warn: MockInstance<typeof console.warn>;
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'smart-on-data-'));
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  // One failed test; the title and tags each output file holds for it
+  async function run(onData: SmartReporterOptions['onData']) {
+    const results: TestResult[] = [];
+    const test = {
+      id: 'pay', title: 'pay', retries: 0, expectedStatus: 'passed', results, repeatEachIndex: 0, tags: ['@old'], annotations: [],
+      location: { file: path.join(dir, 'pay.spec.ts'), line: 1, column: 1 },
+      titlePath: () => ['', 'pay.spec.ts', 'pay'],
+      outcome: () => 'unexpected',
+    } as unknown as TestCase;
+    const reporter = new SmartReporter({ exportJson: true, exportFailures: true, assetMode: 'external', onData });
+    reporter.onBegin({ rootDir: dir } as FullConfig, { allTests: () => [test] } as unknown as Suite);
+    const result = {
+      retry: 0, status: 'failed', duration: 5, startTime: new Date(), errors: [{ message: 'Error: pay broke' }],
+      attachments: [], steps: [], stdout: [], stderr: [],
+    } as unknown as TestResult;
+    results.push(result);
+    await reporter.onTestEnd(test, result);
+    await reporter.onEnd({ status: 'failed', duration: 5 } as FullResult);
+
+    const read = (name: string) => fs.readFileSync(path.join(dir, name), 'utf8');
+    const script = read('smart-report-data.js');
+    const html = JSON.parse(script.slice(script.indexOf('{'), script.lastIndexOf('}') + 1)) as ReportData;
+    const json = JSON.parse(read('smart-report-data.json')) as JsonExportData;
+    return {
+      html: [html.tests[0].title, html.tests[0].tags],
+      json: [json.tests[0].title, json.tests[0].tags],
+      bundle: JSON.parse(read('smart-report-failures.json')).failures[0].title,
+    };
+  }
+
+  it('writes data edited in place to the HTML report and the failure bundle, and leaves the JSON export as it was', async () => {
+    expect(await run((data) => {
+      data.tests[0].title = 'edited';
+      data.tests[0].tags!.push('@new');
+    })).toEqual({ html: ['edited', ['@old', '@new']], json: ['pay', ['@old']], bundle: 'edited' });
+  });
+
+  it('waits for an async hook and writes the data it returns', async () => {
+    expect((await run(async (data) => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      return { ...data, tests: data.tests.map((t) => ({ ...t, title: 'replaced' })) };
+    })).html).toEqual(['replaced', ['@old']]);
+  });
+
+  it.each<[string, (data: ReportData) => unknown, string]>([
+    ['throws', () => { throw new Error('boom'); }, 'boom'],
+    ['returns something other than report data', (data) => data.tests, 'onData must return the report data, or nothing'],
+  ])('warns and writes the original data when the hook %s', async (_name, hook, message) => {
+    const files = await run(((data: ReportData) => {
+      data.tests[0].title = 'half edited';
+      return hook(data);
+    }) as SmartReporterOptions['onData']);
+    expect(files).toEqual({ html: ['pay', ['@old']], json: ['pay', ['@old']], bundle: 'pay' });
+    expect(warn.mock.calls.filter((c) => String(c[0]).includes('onData')).map((c) => (c[1] as Error).message)).toEqual([message]);
   });
 });
 
