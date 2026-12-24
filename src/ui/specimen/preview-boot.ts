@@ -49,6 +49,14 @@ if (params.get('commits') === 'on') {
   failure.commits = { ...range, suspects: ['src/login/form.tsx', 'tests/demo.spec.ts'] };
 }
 
+// ?columns=team,build: metadata columns, as metadataColumns would set them. Every third test has no metadata.
+if (params.get('columns')) {
+  data.config.metadataColumns = params.get('columns')!.split(',');
+  data.tests.forEach((t, i) => {
+    if (i % 3 !== 2) t.metadata = { team: i % 2 ? 'checkout-and-payments' : 'search', build: 412 + i, smoke: false };
+  });
+}
+
 // ?off=gallery,trends turns those features off, as the reporter options would.
 for (const feature of params.get('off')?.split(',') ?? []) (data.config.features as unknown as Record<string, boolean>)[feature] = false;
 

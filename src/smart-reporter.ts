@@ -87,6 +87,7 @@ import { buildCausalTimeline, findFailureMoment } from './analyzers/causal-timel
 import { compareAttemptTraces, type AttemptEvidence } from './analyzers/attempt-compare';
 import type { CIInfo } from './types';
 import { LiveWriter, generateLiveReportPage } from './live';
+import { collectMetadata } from './collectors/metadata-collector';
 import { resolveOwnership, type OwnerInfo } from './analyzers/ownership';
 import { addSuspects, failureCommits } from './analyzers/commit-range';
 import type { ReportCoverage, ReportData } from './report-data/schema';
@@ -410,6 +411,7 @@ class SmartReporter implements Reporter {
       project: projectName,
       // All annotations (not just tags) - @slow, @fixme, @skip reason, custom
       annotations: annotations.length > 0 ? annotations : undefined,
+      metadata: collectMetadata(result),
       // Track outcome and expected status for proper counting
       outcome,
       expectedStatus,

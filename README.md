@@ -510,6 +510,31 @@ A notification without `owners` works as before.
 
 On this repository (164 commits), resolution took less than 1 ms with a CODEOWNERS file and 25–35 ms with the git fallback for the 4 example specs. For 115 files it took 80–320 ms. When there is no CODEOWNERS file and ownership is not turned on, the reporter does not run git.
 
+### Test Metadata and Columns
+
+Attach your own key/value data to a test, and show the keys you choose as columns in the test list.
+
+```typescript
+import { test } from '@playwright/test';
+import { setMetadata } from 'playwright-smart-reporter/metadata';
+
+test('pays with a card', async ({ page }, testInfo) => {
+  await setMetadata(testInfo, { team: 'payments', build: 412 });
+});
+```
+
+```typescript
+reporter: [
+  ['playwright-smart-reporter', { metadataColumns: ['team', 'build'] }],
+],
+```
+
+- Values are strings, numbers or booleans. The reporter ignores other values.
+- Repeated calls in one test merge, and the last value for a key wins. The report shows the values of the final attempt.
+- Columns are in the order of `metadataColumns`. A test without a value has an empty cell.
+- With `exportJson`, each test has all its keys in `metadata`, not only the columns.
+- [`redact`](#redacting-report-files) masks secrets in string values.
+
 ### Accessibility Scanning
 
 ![Accessibility view](https://raw.githubusercontent.com/qa-gary-parker/playwright-smart-reporter/master/images/v3-accessibility-dark.png)
@@ -1128,6 +1153,7 @@ reporter: [
     exportMetrics: false,       // true or { push: { url, format, headers } }: <name>-metrics.prom and .otlp.json (see Metrics Export)
     redact: false,              // true or { patterns }: mask secrets in every report file (see Redacting Report Files)
     onData: undefined,          // (data) => data | void: edit the report data before it is written (see Editing Report Data)
+    metadataColumns: [],        // keys set with setMetadata() to show as columns in the test list (see Test Metadata and Columns)
     suspects: false,            // list the files changed since a new failure last passed, with git (see First Failing Commit and Suspects)
     qualityGates: {},           // { maxFailures, minPassRate, maxFlakyRate, minStabilityGrade, noNewFailures, maxA11yViolations, maxA11yCritical, maxA11ySerious, minCoverage, maxDurationRegression, noNewFlaky, noNewClusters, noExpiredQuarantine, rules }
     quarantine: {},             // { enabled, outputFile: '.smart-quarantine.json', threshold: 0.3, maxQuarantined: 50, manualFile: '.smart-quarantine.manual.json', expiresAfterDays }
@@ -1319,6 +1345,7 @@ The reporter redacts these fields of each test when the test ends:
 - The **Copy AI prompt** text. It includes stdout and stderr.
 - The failure timeline: step titles, request URLs, console messages and the first-anomaly summary.
 - Network log URLs.
+- String values from `setMetadata()`.
 - The request URLs and console messages of the attempt comparison.
 
 Every output is built from these fields. So the HTML report, the JSON, JUnit and CTRF exports, the PDF, `test-history.json` and its run files, the `history-runs/` snapshots, the failure bundle, the live results file and the AI prompts get the redacted text.

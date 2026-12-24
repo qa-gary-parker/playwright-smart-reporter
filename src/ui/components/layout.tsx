@@ -157,6 +157,7 @@ export function ListRow({
   signals = [],
   selected = false,
   level = 1,
+  cells = [],
   onSelect,
 }: {
   status: TestStatus;
@@ -167,6 +168,7 @@ export function ListRow({
   signals?: Signal[];
   selected?: boolean;
   level?: number;
+  cells?: Array<{ label: string; value?: string }>;
   onSelect?: () => void;
 }) {
   const signal = topSignal(signals);
@@ -201,6 +203,11 @@ export function ListRow({
         </span>
       )}
       {duration && <span class="row__duration">{duration}</span>}
+      {cells.map(({ label, value }) => (
+        <span class="row__cell" title={value && `${label}: ${value}`}>
+          {value}
+        </span>
+      ))}
     </div>
   );
 }

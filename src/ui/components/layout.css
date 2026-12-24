@@ -201,6 +201,15 @@
   text-align: right;
 }
 
+.row__cell {
+  flex: 0 0 72px;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .empty {
   display: grid;
   justify-items: center;
