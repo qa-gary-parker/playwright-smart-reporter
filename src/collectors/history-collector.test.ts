@@ -7,10 +7,10 @@ import * as path from 'path';
 import { HistoryCollector } from './history-collector';
 import type { HistoryRunFile, RunSummary, TestHistory, TestResultData, SmartReporterOptions } from '../types';
 
-// Real files in a temp folder. writeFileSync is wrapped so one test can make a write fail part-way.
+// Real files in a temp folder. The wrapped functions let a test make a write fail part-way, or act as another run mid-way.
 vi.mock('fs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('fs')>();
-  return { ...actual, writeFileSync: vi.fn(actual.writeFileSync) };
+  return { ...actual, writeFileSync: vi.fn(actual.writeFileSync), statSync: vi.fn(actual.statSync), readFileSync: vi.fn(actual.readFileSync) };
 });
 
 function createTestResult(overrides: Partial<TestResultData> = {}): TestResultData {
@@ -53,7 +53,7 @@ describe('HistoryCollector', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
-    vi.mocked(fs.writeFileSync).mockReset();
+    for (const fn of [fs.writeFileSync, fs.statSync, fs.readFileSync]) vi.mocked(fn).mockReset();
     fs.rmSync(outputDir, { recursive: true, force: true });
   });
 
@@ -575,11 +575,14 @@ describe('HistoryCollector', () => {
 
     describe('lock', () => {
       const lockPath = () => `${historyPath}.lock`;
+      const ageLock = () => {
+        const old = (Date.now() - 31_000) / 1000;
+        fs.utimesSync(lockPath(), old, old);
+      };
 
       it('takes over a lock older than 30 s, which a crashed run left behind', () => {
         fs.writeFileSync(lockPath(), '');
-        const old = (Date.now() - 31_000) / 1000;
-        fs.utimesSync(lockPath(), old, old);
+        ageLock();
 
         runIn(outputDir, { runId: 'x' }, [createTestResult()]);
 
@@ -600,6 +603,51 @@ describe('HistoryCollector', () => {
         expect(code).toBe(0);
         expect(savedHistory().summaries!.map((s) => s.runId)).toEqual(['run-x']);
       });
+
+      it('does not remove the lock of a run that took over the crashed lock first', async () => {
+        const realFs = await vi.importActual<typeof import('fs')>('fs');
+        fs.writeFileSync(lockPath(), '');
+        ageLock();
+        let holder: ReturnType<typeof spawn> | undefined;
+        vi.mocked(fs.statSync).mockImplementation(((file: string) => {
+          const stat = realFs.statSync(file);
+          if (file === lockPath() && !holder) {
+            // Another run replaces the crashed lock just after this run reads its age
+            realFs.unlinkSync(file);
+            realFs.writeFileSync(file, '');
+            holder = spawn(process.execPath, ['-e', `setTimeout(() => require('fs').unlinkSync(${JSON.stringify(file)}), 500)`]);
+          }
+          return stat;
+        }) as typeof fs.statSync);
+
+        runIn(outputDir, { runId: 'x' }, [createTestResult()]);
+
+        const [code] = await once(holder!, 'exit');
+        expect(code).toBe(0);
+        expect(savedHistory().summaries!.map((s) => s.runId)).toEqual(['run-x']);
+      });
+
+      it('keeps its lock fresh while it holds it, so a slow run is not taken for a crashed one', async () => {
+        const realFs = await vi.importActual<typeof import('fs')>('fs');
+        saveHistory({ runs: [], tests: {}, summaries: [] });
+        const collector = new HistoryCollector({ runId: 'x' }, outputDir);
+        collector.loadHistory();
+        let age: number | undefined;
+        vi.mocked(fs.readFileSync).mockImplementation(((file: string, encoding: BufferEncoding) => {
+          if (file === historyPath) {
+            // Reading the index takes 7 s and starts with a lock that is already 31 s old
+            ageLock();
+            Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 7_000);
+            age = Date.now() - realFs.statSync(lockPath()).mtimeMs;
+          }
+          return realFs.readFileSync(file, encoding);
+        }) as typeof fs.readFileSync);
+
+        collector.updateHistory([createTestResult()]);
+
+        expect(age).toBeLessThan(10_000);
+        expect(fs.existsSync(lockPath())).toBe(false);
+      }, 15_000);
 
       it('stops waiting for a fresh lock after 10 s, and keeps the run file for the next run', () => {
         fs.writeFileSync(lockPath(), '');

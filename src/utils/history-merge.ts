@@ -44,7 +44,8 @@ export function runsDirOf(historyPath: string): string {
 
 /**
  * Adds the run files beside a history file to runFiles, by file name. The same file name in two
- * folders is one run and shard, so the later attempt is kept. A file that cannot be read is skipped.
+ * folders is two attempts when the files share a test, so the later one is kept. With no test in
+ * common they are two jobs with one runId, so both are kept. A file that cannot be read is skipped.
  */
 export function readRunFiles(historyPath: string, runFiles = new Map<string, HistoryRunFile>()): Map<string, HistoryRunFile> {
   const dir = runsDirOf(historyPath);
@@ -58,8 +59,10 @@ export function readRunFiles(historyPath: string, runFiles = new Map<string, His
     try {
       const run = JSON.parse(fs.readFileSync(path.join(dir, name), 'utf-8')) as HistoryRunFile;
       if (run.version !== 1 || !run.summary?.runId || !run.tests) throw new Error('not a version 1 run file');
-      const kept = runFiles.get(name);
-      if (!kept || run.summary.timestamp > kept.summary.timestamp) runFiles.set(name, run);
+      const attempts = [...runFiles].filter(([key, other]) => path.basename(key) === name && Object.keys(run.tests).some((id) => id in other.tests));
+      if (attempts.some(([, other]) => other.summary.timestamp >= run.summary.timestamp)) continue;
+      for (const [key] of attempts) runFiles.delete(key);
+      runFiles.set(runFiles.has(name) ? path.join(dir, name) : name, run);
     } catch (err) {
       console.warn(`Skipped history run file ${path.join(dir, name)}:`, err instanceof Error ? err.message : err);
     }
