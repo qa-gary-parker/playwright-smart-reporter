@@ -93,6 +93,7 @@ export interface AgentFailure {
   project?: string;
   browser?: string;
   status: string;
+  category?: ReportTest['category'];
   tags?: string[];
   source: SourcePath;
   error: {
@@ -228,6 +229,7 @@ function toFailure(t: SourceTest, rootDir: string): AgentFailure {
     ...(t.project && { project: t.project }),
     ...(t.browser && { browser: t.browser }),
     status: t.status,
+    ...(t.category && { category: t.category }),
     ...(t.tags?.length && { tags: t.tags }),
     source: sourcePath(rootDir, t.file),
     error: {
@@ -380,6 +382,7 @@ export function summarizeFailure(f: AgentFailure) {
     location: `${f.file}${f.line !== undefined ? `:${f.line}` : ''}`,
     ...(f.project && { project: f.project }),
     status: f.status,
+    ...(f.category && { category: f.category }),
     error: f.error.message.split('\n')[0],
     ...(f.anomaly && { anomaly: f.anomaly.summary }),
   };

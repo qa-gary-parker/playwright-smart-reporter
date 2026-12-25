@@ -13,7 +13,7 @@ import type {
   RunSnapshotFile,
   RunSummary,
   TestResultData,
-  ThemeConfig,
+  ThemeConfig, FailureCategory
 } from '../types';
 
 export const SCHEMA_VERSION = 4;
@@ -23,6 +23,7 @@ export type Signal = 'new-failure' | 'regression' | 'flaky' | 'quarantined' | 's
 export type ReportTest = Omit<TestResultData, 'failureCluster' | 'traceData' | 'screenshot'> & {
   clusterId?: string;
   signals: Signal[];
+  category?: FailureCategory;
   // Phase 7: Flake forecasting
   forecast?: FlakeForecast;
 };
@@ -30,6 +31,7 @@ export type ReportTest = Omit<TestResultData, 'failureCluster' | 'traceData' | '
 export interface ReportCluster {
   id: string;
   errorType: string;
+  category?: FailureCategory;
   testIds: string[];
   aiSuggestion?: string;
   tracking?: ClusterTracking;

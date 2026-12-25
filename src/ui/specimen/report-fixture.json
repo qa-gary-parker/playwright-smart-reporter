@@ -55,7 +55,8 @@
    "testIds": [
     "[Desktop Chrome] parallel/test2.spec.ts::h2 should be visible",
     "[Mobile Chrome] parallel/test2.spec.ts::h2 should be visible"
-   ]
+   ],
+   "category": "locator"
   },
   {
    "id": "b402675365d7df5f",
@@ -63,7 +64,8 @@
    "testIds": [
     "[Mobile Chrome] demo.spec.ts::broken login - element not found",
     "[Desktop Chrome] demo.spec.ts::broken login - element not found"
-   ]
+   ],
+   "category": "locator"
   },
   {
    "id": "5ae14a6e388dc6e6",
@@ -71,7 +73,8 @@
    "testIds": [
     "[Desktop Chrome] feature-demo.spec.ts::missing element causes failure",
     "[Mobile Chrome] feature-demo.spec.ts::missing element causes failure"
-   ]
+   ],
+   "category": "locator"
   },
   {
    "id": "04a9fd7e7d51eebd",
@@ -80,7 +83,8 @@
     "[Mobile Chrome] feature-demo.spec.ts::navigation links are present",
     "[Mobile Chrome] feature-demo.spec.ts::@regression docs link navigates correctly",
     "[Mobile Chrome] feature-demo.spec.ts::multi-step user journey"
-   ]
+   ],
+   "category": "locator"
   },
   {
    "id": "a79ed46dec376303",
@@ -88,7 +92,8 @@
    "testIds": [
     "[Desktop Chrome] feature-demo.spec.ts::incorrect text content causes failure",
     "[Mobile Chrome] feature-demo.spec.ts::incorrect text content causes failure"
-   ]
+   ],
+   "category": "assertion"
   },
   {
    "id": "54c63b849a6dffe5",
@@ -96,7 +101,8 @@
    "testIds": [
     "[Mobile Chrome] demo.spec.ts::regression test for bug #123",
     "[Mobile Chrome] demo.spec.ts::documentation link works"
-   ]
+   ],
+   "category": "locator"
   }
  ],
  "trends": [
@@ -2071,7 +2077,8 @@
     }
    ],
    "clusterId": "33cc5939b21a58ac",
-   "signals": []
+   "signals": [],
+   "category": "locator"
   },
   {
    "testId": "[Desktop Chrome] feature-demo.spec.ts::navigation links are present",
@@ -2778,7 +2785,8 @@
     }
    ],
    "clusterId": "33cc5939b21a58ac",
-   "signals": []
+   "signals": [],
+   "category": "locator"
   },
   {
    "testId": "[Mobile Chrome] demo.spec.ts::broken login - element not found",
@@ -3277,7 +3285,8 @@
     }
    ],
    "clusterId": "b402675365d7df5f",
-   "signals": []
+   "signals": [],
+   "category": "locator"
   },
   {
    "testId": "[Desktop Chrome] demo.spec.ts::broken login - element not found",
@@ -3776,7 +3785,8 @@
     }
    ],
    "clusterId": "b402675365d7df5f",
-   "signals": []
+   "signals": [],
+   "category": "locator"
   },
   {
    "testId": "[Desktop Chrome] feature-demo.spec.ts::missing element causes failure",
@@ -4275,7 +4285,8 @@
     }
    ],
    "clusterId": "5ae14a6e388dc6e6",
-   "signals": []
+   "signals": [],
+   "category": "locator"
   },
   {
    "testId": "[Mobile Chrome] feature-demo.spec.ts::navigation links are present",
@@ -4774,7 +4785,8 @@
     }
    ],
    "clusterId": "04a9fd7e7d51eebd",
-   "signals": []
+   "signals": [],
+   "category": "locator"
   },
   {
    "testId": "[Desktop Chrome] feature-demo.spec.ts::incorrect text content causes failure",
@@ -5278,7 +5290,8 @@
     }
    ],
    "clusterId": "a79ed46dec376303",
-   "signals": []
+   "signals": [],
+   "category": "assertion"
   },
   {
    "testId": "[Desktop Chrome] demo.spec.ts::slow navigation test",
@@ -8569,7 +8582,8 @@
     }
    ],
    "clusterId": "54c63b849a6dffe5",
-   "signals": []
+   "signals": [],
+   "category": "locator"
   },
   {
    "testId": "[Desktop Chrome] feature-demo.spec.ts::flaky network-dependent check",
@@ -9332,7 +9346,8 @@
     }
    ],
    "clusterId": "5ae14a6e388dc6e6",
-   "signals": []
+   "signals": [],
+   "category": "locator"
   },
   {
    "testId": "[Desktop Chrome] feature-demo.spec.ts::@smoke homepage renders correctly",
@@ -11992,7 +12007,8 @@
     }
    ],
    "clusterId": "a79ed46dec376303",
-   "signals": []
+   "signals": [],
+   "category": "assertion"
   },
   {
    "testId": "[Mobile Chrome] demo.spec.ts::critical path with multiple concerns",
@@ -13160,7 +13176,8 @@
     }
    ],
    "clusterId": "54c63b849a6dffe5",
-   "signals": []
+   "signals": [],
+   "category": "locator"
   },
   {
    "testId": "[Mobile Chrome] feature-demo.spec.ts::@smoke homepage renders correctly",
@@ -13872,7 +13889,8 @@
     }
    ],
    "clusterId": "04a9fd7e7d51eebd",
-   "signals": []
+   "signals": [],
+   "category": "locator"
   },
   {
    "testId": "[Mobile Chrome] feature-demo.spec.ts::slow page load scenario",
@@ -15749,7 +15767,8 @@
     }
    ],
    "clusterId": "04a9fd7e7d51eebd",
-   "signals": []
+   "signals": [],
+   "category": "locator"
   },
   {
    "testId": "[Mobile Chrome] feature-demo.spec.ts::API request triggers network logging",

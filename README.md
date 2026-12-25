@@ -117,6 +117,7 @@ The filter bar above the list takes free text and filter tokens. The command pal
 | `grade:` | A stability grade, `A` to `F` |
 | `signal:` | `new-failure`, `regression`, `flaky`, `quarantined`, `slow`, `fixed`, `new` |
 | `owner:` | An owner, for example `@acme/payments` |
+| `category:` | A [failure category](#failure-categories), for example `timeout` |
 
 - Tokens with the same key match any value (OR). Tokens with different keys must all match (AND).
 - Free text matches every word against the title, file, suites, and project.
@@ -124,7 +125,7 @@ The filter bar above the list takes free text and filter tokens. The command pal
 - Quote values that contain spaces: `suite:"saved cards"`.
 - Matching is not case-sensitive.
 
-The **Group** menu groups the list by cluster, file, project, suite, tag, status, grade, owner, worker, shard, or none. Group by suite uses the `describe` blocks without the file, and tests outside a `describe` block go under `(none)`. Group by worker uses the worker slot (`parallelIndex`) of the final attempt. Group by shard uses the `--shard` of the run, so one report has one shard. A report from `merge-reports` has no worker or shard per test. Failures groups by cluster by default. The other queues group by file. A test with several tags appears under each tag, and a test with several owners appears under each owner. Keyboard navigation visits each test once.
+The **Group** menu groups the list by cluster, file, project, suite, tag, status, grade, owner, category, worker, shard, or none. Group by suite uses the `describe` blocks without the file, and tests outside a `describe` block go under `(none)`. Group by worker uses the worker slot (`parallelIndex`) of the final attempt. Group by shard uses the `--shard` of the run, so one report has one shard. A report from `merge-reports` has no worker or shard per test. Failures groups by cluster by default. The other queues group by file. A test with several tags appears under each tag, and a test with several owners appears under each owner. Keyboard navigation visits each test once.
 
 Every view, filter, grouping, and selected test is in the URL hash, so you can share a link to it:
 
@@ -286,6 +287,10 @@ So two timeouts on different locators give two clusters, and one assertion that 
 The cluster label is the matcher or the masked first message line, then the locator and the location of the first test in the cluster. The location is Playwright's error location, else the line of the test file in the stack, else the test file. For example: `toBeVisible on getByRole('button', { name: 'Save' }) at pages/checkout.page.ts:42`.
 
 The cluster id is the first 16 hex characters of a SHA-256 of the fingerprint. The same failure gets the same id in every run and on every machine. Adding lines above a failure does not change its id.
+
+#### Failure categories
+
+Each cluster and each failed test has one category: `assertion`, `timeout`, `locator`, `navigation`, `network`, `snapshot`, `test-code`, `infrastructure`, or `other`. The rules read the error text and do not use AI. The category is in the report, the JSON export, the failure bundle and new-cluster GitHub issues. It is not part of the cluster id.
 
 #### Clusters across runs
 
