@@ -341,6 +341,94 @@ describe('quality gates', () => {
   });
 });
 
+describe('known failures', () => {
+  let dir: string;
+  let exitCode: typeof process.exitCode;
+  let log: MockInstance;
+  let warn: MockInstance;
+
+  beforeEach(() => {
+    dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'smart-known-')));
+    exitCode = process.exitCode;
+    log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    process.exitCode = exitCode;
+    vi.restoreAllMocks();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  // One run of one failing test with a maxFailures: 0 gate that leaves known failures out
+  async function run(options: SmartReporterOptions = {}) {
+    const results: TestResult[] = [];
+    const test = {
+      id: 'checkout', title: 'checkout', retries: 0, expectedStatus: 'passed', results, repeatEachIndex: 0, tags: [], annotations: [],
+      location: { file: path.join(dir, 'checkout.spec.ts'), line: 1, column: 1 },
+      titlePath: () => ['', 'checkout.spec.ts', 'checkout'],
+      outcome: () => 'unexpected',
+    } as unknown as TestCase;
+    const reporter = new SmartReporter({ exportJson: true, qualityGates: { maxFailures: 0, excludeKnownFailures: true }, ...options });
+    reporter.onBegin({ rootDir: dir } as FullConfig, { allTests: () => [test] } as unknown as Suite);
+    const result = { retry: 0, status: 'failed', duration: 5, startTime: new Date(), errors: [{ message: 'Error: checkout broke' }], attachments: [], steps: [], stdout: [], stderr: [] } as unknown as TestResult;
+    results.push(result);
+    await reporter.onTestEnd(test, result);
+    await reporter.onEnd({ status: 'failed', duration: 5 } as FullResult);
+    const json: JsonExportData = JSON.parse(fs.readFileSync(path.join(dir, 'smart-report-data.json'), 'utf8'));
+    const logged = [...log.mock.calls, ...warn.mock.calls].map((c) => c.join(' ')).filter((l) => /known failure/i.test(l));
+    log.mockClear();
+    warn.mockClear();
+    return { gate: json.qualityGates?.rules.map((r) => [r.passed, r.actual]), known: json.failureClusters?.map((c) => c.known), id: json.failureClusters![0].id, logged };
+  }
+
+  const write = (content: unknown, name = '.smart-known-failures.json') => fs.writeFileSync(path.join(dir, name), JSON.stringify(content));
+
+  it('counts the failure when there is no known-failures file', async () => {
+    expect(await run()).toMatchObject({ gate: [[false, '1']], known: [undefined], logged: [] });
+  });
+
+  it('marks the cluster the file names and leaves its test out of the gate', async () => {
+    const { id } = await run();
+    write({ entries: [{ clusterId: id, ticket: 'QA-7', reason: 'backend', expiresAt: '2999-01-01' }] });
+    const file = path.join(dir, '.smart-known-failures.json');
+    expect(await run()).toMatchObject({
+      gate: [[true, '0 (1 known excluded)']],
+      known: [{ ticket: 'QA-7', reason: 'backend', expiresAt: '2999-01-01' }],
+      logged: [`   Known failures: 1 cluster(s) marked as known from ${file}`],
+    });
+  });
+
+  it('reads the file that knownFailures.file names, from the folder of the report', async () => {
+    const { id } = await run();
+    write({ entries: [{ clusterId: id }] }, 'known.json');
+    const { gate, known } = await run({ knownFailures: { file: 'known.json' } });
+    expect([gate, known]).toEqual([[[true, '0 (1 known excluded)']], [{}]]);
+  });
+
+  it('marks nothing for an expired entry, counts the failure again and names the entry once', async () => {
+    const { id } = await run();
+    write({ entries: [{ clusterId: id, ticket: 'QA-7', expiresAt: '2020-01-01' }] });
+    expect(await run()).toMatchObject({ gate: [[false, '1']], known: [undefined], logged: [`   Known failure expired 2020-01-01: cluster ${id}, QA-7`] });
+  });
+
+  it('names an entry whose cluster is not in the run once, and changes nothing', async () => {
+    write({ entries: [{ clusterId: 'feedfacefeedface', ticket: 'QA-9' }] });
+    expect(await run()).toMatchObject({ gate: [[false, '1']], known: [undefined], logged: ['   Known failure not in this run: cluster feedfacefeedface, QA-9'] });
+  });
+
+  it('warns and counts every failure when the file has another shape', async () => {
+    const { id } = await run();
+    write({ entries: [{ clusterId: id, expiresAt: 'soon' }] });
+    const file = path.join(dir, '.smart-known-failures.json');
+    expect(await run()).toMatchObject({
+      gate: [[false, '1']], known: [undefined],
+      logged: [`⚠️  Known failures were not applied: ${file}: entries[0] ("${id}") has an invalid expiresAt "soon"`],
+    });
+  });
+});
+
 describe('onData', () => {
   let dir: string;
   let warn: MockInstance<typeof console.warn>;

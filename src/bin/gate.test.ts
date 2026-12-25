@@ -231,6 +231,79 @@ describe('gate CLI (src/bin/gate.ts) flags', () => {
     expect(runGate(['--input', 'scanned-data.json', '--no-new-clusters'])).toMatchObject({ status: 0, stdout: expect.stringContaining('○ No new clusters      (skipped — clustering off)') });
   });
 
+  describe('excludeKnownFailures', () => {
+    const line = (icon: string, label: string, rest: string) => `  ${icon} ${label.padEnd(20)} ${rest}\n`;
+    const both = (data: string, config: string, more: string[] = []) => {
+      const cli = spawnSync(process.execPath, [bundle('cli'), 'gate', '--config', config, '--data', data, ...more], { cwd: dir, encoding: 'utf-8' });
+      return [runGate(['--input', data, '--config', config, ...more]), { status: cli.status, stdout: cli.stdout, stderr: cli.stderr.trim() }];
+    };
+    let config: string;
+    beforeAll(() => {
+      config = writeJson('known-gates.json', { maxFailures: 0, noNewClusters: true, excludeKnownFailures: true });
+    });
+
+    it('counts every failure when no cluster is known', () => {
+      for (const res of both('clustered-data.json', config)) {
+        expect(res).toMatchObject({ status: 1, stdout: expect.stringContaining(line('✗', 'Max failures', '2 ≤ 0') + line('✗', 'No new clusters', '1 ≤ 0')) });
+      }
+    });
+
+    it('leaves out the clusters that --known-failures names, in both CLIs', () => {
+      const all = writeJson('known-all.json', { entries: [{ clusterId: 'c1', ticket: 'QA-1' }, { clusterId: 'c2', expiresAt: '2999-01-01' }] });
+      for (const res of both('clustered-data.json', config, ['--known-failures', all])) {
+        expect(res).toMatchObject({ status: 0, stdout: expect.stringContaining(line('✓', 'Max failures', '0 (2 known excluded) ≤ 0') + line('✓', 'No new clusters', '0 (1 known excluded) ≤ 0')) });
+      }
+      const one = writeJson('known-one.json', { entries: [{ clusterId: 'c2' }] });
+      for (const res of both('clustered-data.json', config, ['--known-failures', one])) {
+        expect(res).toMatchObject({ status: 1, stdout: expect.stringContaining(line('✗', 'Max failures', '1 (1 known excluded) ≤ 0') + line('✗', 'No new clusters', '1 ≤ 0')) });
+      }
+    });
+
+    it('uses the known clusters saved in the JSON export when there is no --known-failures', () => {
+      const data = JSON.parse(fs.readFileSync(path.join(dir, 'clustered-data.json'), 'utf-8'));
+      data.failureClusters[0].known = { ticket: 'QA-1' };
+      writeJson('known-saved-data.json', data);
+      for (const res of both('known-saved-data.json', config)) {
+        expect(res).toMatchObject({ status: 1, stdout: expect.stringContaining(line('✗', 'Max failures', '1 (1 known excluded) ≤ 0') + line('✓', 'No new clusters', '0 (1 known excluded) ≤ 0')) });
+      }
+      const none = writeJson('known-none.json', { entries: [] });
+      for (const res of both('known-saved-data.json', config, ['--known-failures', none])) {
+        expect(res).toMatchObject({ status: 1, stdout: expect.stringContaining(line('✗', 'Max failures', '2 ≤ 0')) });
+      }
+    });
+
+    it('--exclude-known-failures turns it on for rules given as flags', () => {
+      const all = writeJson('known-flags.json', { entries: [{ clusterId: 'c1' }, { clusterId: 'c2' }] });
+      expect(runGate(['--input', 'clustered-data.json', '--max-failures', '0', '--known-failures', all]))
+        .toMatchObject({ status: 1, stdout: expect.stringContaining(line('✗', 'Max failures', '2 ≤ 0')) });
+      expect(runGate(['--input', 'clustered-data.json', '--max-failures', '0', '--known-failures', all, '--exclude-known-failures']))
+        .toMatchObject({ status: 0, stdout: expect.stringContaining(line('✓', 'Max failures', '0 (2 known excluded) ≤ 0')) });
+      expect(runGate(['--input', 'clustered-data.json', '--exclude-known-failures']))
+        .toMatchObject({ status: 1, stderr: 'Error: No quality gate rules configured. Use --config or inline flags.' });
+    });
+
+    it('reads expiry as of the run that wrote the JSON export', () => {
+      const data = JSON.parse(fs.readFileSync(path.join(dir, 'clustered-data.json'), 'utf-8'));
+      data.metadata.generatedAt = '2020-06-01T00:00:00.000Z';
+      writeJson('known-old-data.json', data);
+      const live = writeJson('known-live-then.json', { entries: [{ clusterId: 'c1', expiresAt: '2020-07-01' }, { clusterId: 'c2', expiresAt: '2020-05-01' }] });
+      for (const res of both('known-old-data.json', config, ['--known-failures', live])) {
+        expect(res).toMatchObject({ status: 1, stdout: expect.stringContaining(line('✗', 'Max failures', '1 (1 known excluded) ≤ 0') + line('✓', 'No new clusters', '0 (1 known excluded) ≤ 0')) });
+      }
+    });
+
+    it('exits 1 when the --known-failures file is missing or has another shape', () => {
+      const missing = path.join(dir, 'known-missing.json');
+      const wrong = writeJson('known-wrong.json', { entries: [{ ticket: 'QA-1' }] });
+      for (const res of both('clustered-data.json', config, ['--known-failures', missing])) {
+        expect(res).toMatchObject({ status: 1, stderr: `Error: Known-failures file not found: ${missing}` });
+      }
+      for (const res of both('clustered-data.json', config, ['--known-failures', wrong])) {
+        expect(res).toMatchObject({ status: 1, stderr: `Error: ${wrong}: entries[0] needs a clusterId` });
+      }
+    });
+  });
+
   it('evaluates --no-expired-quarantine from the quarantine file next to --input, or the one --quarantine-file names', () => {
     writeExpiredQuarantine();
     const none = writeJson('no-expired-quarantine.json', { generatedAt: '2026-10-21T00:00:00.000Z', threshold: 0.3, entries: [] });

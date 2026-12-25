@@ -170,6 +170,8 @@ export interface SmartReporterOptions {
 
   // Flakiness quarantine - auto-quarantine flaky tests
   quarantine?: QuarantineConfig;
+  // Failure clusters marked as known in a hand-written file
+  knownFailures?: KnownFailuresConfig;
 
   // Live reporting: stream results during execution
   live?: LiveConfig;
@@ -480,6 +482,22 @@ export interface FailureCluster {
   tests: TestResultData[];
   aiSuggestion?: string;      // Single suggestion for the cluster
   tracking?: ClusterTracking;
+  known?: KnownFailure;       // Set when a live entry of the known-failures file names this cluster
+}
+
+export interface KnownFailure {
+  ticket?: string;
+  reason?: string;
+  expiresAt?: string;
+}
+
+/** One entry of the hand-written known-failures file. It covers every test in the cluster. */
+export interface KnownFailureEntry extends KnownFailure {
+  clusterId: string;
+}
+
+export interface KnownFailuresConfig {
+  file?: string;              // Default: .smart-known-failures.json, resolved like quarantine.manualFile
 }
 
 // How a cluster of this run relates to the runs in history. A cluster went away in a run when one of its tests passed and none failed with it.
@@ -681,12 +699,15 @@ export interface QualityGateConfig {
   // #77: fail on a quarantine entry past its expiresAt when the quarantine file was written
   noExpiredQuarantine?: boolean;
 
+  // Leaves the failed tests of known clusters out of maxFailures, minPassRate, noNewFailures and noNewClusters, scoped or not
+  excludeKnownFailures?: boolean;
+
   // #70: rules with a scope or a severity, evaluated after the rules above
   rules?: QualityGateRule[];
 }
 
 /** One rule key per entry. A test is in scope when it matches every scope key, and any value of a key. */
-export type QualityGateRule = Omit<QualityGateConfig, 'rules'> & {
+export type QualityGateRule = Omit<QualityGateConfig, 'rules' | 'excludeKnownFailures'> & {
   id?: string;                  // Names the rule in the output; unique
   scope?: QualityGateScope;
   severity?: 'fail' | 'warn';   // Default: 'fail'. A breached 'warn' rule is reported but passes the gate.

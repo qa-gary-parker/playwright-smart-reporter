@@ -49,11 +49,13 @@ export interface SummaryOptions {
 export function renderSummary(data: JsonExportData, opts: SummaryOptions): string {
   const { summary } = data;
   const failures = data.tests.filter(isFailure);
+  const knownOf = new Map((data.failureClusters ?? []).flatMap((c) => (c.known ? c.testIds.map((id) => [id, c.known!] as const) : [])));
+  const known = failures.filter((t) => knownOf.has(t.testId)).length;
   const out: string[] = [];
 
   out.push('## Playwright Smart Reporter', '');
   out.push(summary.failed > 0
-    ? `**Failed:** ${summary.failed} of ${summary.total} tests failed.`
+    ? `**Failed:** ${summary.failed} of ${summary.total} tests failed${known ? ` (${known} known)` : ''}.`
     : summary.total === 0
       ? '**No tests ran.**'
       : summary.passed === 0
@@ -90,15 +92,20 @@ export function renderSummary(data: JsonExportData, opts: SummaryOptions): strin
     // New failures and failing new tests are listed first and marked, as noNewFailures counts both.
     const newIds = new Set([...(data.comparison?.changes.newFailures ?? []), ...(data.comparison?.changes.newTests ?? [])].map((t) => t.testId));
     const absentIds = new Set((data.comparison?.changes.notInBaseline ?? []).map((t) => t.testId));
-    const fresh = failures.filter((t) => newIds.has(t.testId));
-    const absent = failures.filter((t) => absentIds.has(t.testId)).length;
-    const ordered = [...fresh, ...failures.filter((t) => !newIds.has(t.testId))];
+    // Known failures are counted apart and listed last, whatever the baseline says about them.
+    const open = failures.filter((t) => !knownOf.has(t.testId));
+    const fresh = open.filter((t) => newIds.has(t.testId));
+    const absent = open.filter((t) => absentIds.has(t.testId)).length;
+    const ordered = [...fresh, ...open.filter((t) => !newIds.has(t.testId)), ...failures.filter((t) => knownOf.has(t.testId))];
+    const knownText = known ? `, ${known} known` : '';
     out.push('', data.comparison
-      ? `### Failures (${failures.length}, ${fresh.length} new${absent ? `, ${absent} not in baseline` : ''})`
-      : `### Failures (${failures.length})`, '');
+      ? `### Failures (${failures.length}, ${fresh.length} new${absent ? `, ${absent} not in baseline` : ''}${knownText})`
+      : `### Failures (${failures.length}${knownText})`, '');
     out.push(...table(['Test', 'Location'], ordered.slice(0, LIST_LIMIT).map((t) => {
       const loc = failureLocation(t, data.metadata.rootDir, opts.workspace);
-      const mark = newIds.has(t.testId) ? '**New** ' : absentIds.has(t.testId) ? '**Not in baseline** ' : '';
+      const ticket = knownOf.get(t.testId)?.ticket;
+      const mark = knownOf.has(t.testId) ? `**Known** ${ticket ? `(${code(ticket)}) ` : ''}`
+        : newIds.has(t.testId) ? '**New** ' : absentIds.has(t.testId) ? '**Not in baseline** ' : '';
       const label = `${mark}${code(testLabel(t))}${t.commits ? commitsLine(t.commits) : ''}`;
       return [label, code(loc.line !== undefined ? `${loc.file}:${loc.line}` : loc.file)];
     })), ...more(ordered.length));

@@ -144,6 +144,39 @@ describe('renderSummary', () => {
 `);
   });
 
+  it('counts known failures apart from new ones and lists them last with their ticket', () => {
+    const failureClusters = [
+      { id: 'c1', errorType: 'timeout', count: 1, testIds: ['b'], known: { ticket: 'QA-7' } },
+      { id: 'c2', errorType: 'assertion', count: 1, testIds: ['a'] },
+    ];
+    const out = renderSummary({ ...data, failureClusters }, { workspace: WORKSPACE });
+    expect(out).toContain('**Failed:** 2 of 6 tests failed (1 known).\n');
+    expect(out).toContain(`### Failures (2, 0 new, 1 known)
+
+| Test | Location |
+|---|---|
+| \`checkout @smoke [Desktop Chrome]\` | \`e2e/tests/cart.spec.ts:6\` |
+| **Known** (\`QA-7\`) \`totals \\| tax\` | \`e2e/tests/cart.spec.ts:27\` |
+`);
+
+    const { comparison: _c, ...noBaseline } = data;
+    const noTicket = [{ ...failureClusters[0], known: {} }, { ...failureClusters[1], known: { reason: 'backend' } }];
+    const all = renderSummary({ ...noBaseline, failureClusters: noTicket }, { workspace: WORKSPACE });
+    expect(all).toContain('**Failed:** 2 of 6 tests failed (2 known).\n');
+    expect(all).toContain(`### Failures (2, 2 known)
+
+| Test | Location |
+|---|---|
+| **Known** \`checkout @smoke [Desktop Chrome]\` | \`e2e/tests/cart.spec.ts:6\` |
+| **Known** \`totals \\| tax\` | \`e2e/tests/cart.spec.ts:27\` |
+`);
+  });
+
+  it('keeps the headline and failure heading as they are when clusters have no known entry', () => {
+    const failureClusters = [{ id: 'c1', errorType: 'timeout', count: 2, testIds: ['a', 'b'] }];
+    expect(renderSummary({ ...data, failureClusters }, { workspace: WORKSPACE })).toBe(renderSummary(data, { workspace: WORKSPACE }));
+  });
+
   it('marks a failure that did not run in the baseline run and counts it in the heading', () => {
     const checkout = { testId: 'a', title: 'checkout @smoke', file: 'cart.spec.ts', status: 'failed', duration: 4200, retry: 1, steps: [], history: [] } as TestResultData;
     const comparison = { ...data.comparison!, changes: { ...data.comparison!.changes, notInBaseline: [checkout] } };

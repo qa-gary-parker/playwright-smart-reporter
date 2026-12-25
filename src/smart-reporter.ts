@@ -76,6 +76,7 @@ import { SlackNotifier, TeamsNotifier, NotificationManager } from './notifiers';
 import { firstFailureMessage } from './notifiers/notification-manager';
 import { QualityGateEvaluator, formatGateReport, validateQualityGates } from './gates';
 import { QuarantineGenerator, quarantineEvents, isExpired, describeQuarantineEntry } from './quarantine';
+import { KNOWN_FAILURES_FILE, describeKnownFailureEntry, markKnownFailures, readKnownFailures } from './analyzers/known-failures';
 import { generateExecutivePdf, type PdfThemeName } from './generators/executive-pdf';
 import { formatDuration, stripAnsiCodes, sanitizeFilename, detectCIInfo, isFailedTest, isFlakyTest } from './utils';
 import { buildRunSummary, computeRunStats } from './utils/run-stats';
@@ -782,6 +783,22 @@ class SmartReporter implements Reporter {
 
     const exportDir = path.dirname(outputPath);
 
+    // Known failures - before the gates, which can leave them out
+    const knownFailuresPath = path.resolve(exportDir, this.options.knownFailures?.file ?? KNOWN_FAILURES_FILE);
+    let knownFailureNotes: string[] = [];
+    try {
+      const entries = clustering ? readKnownFailures(knownFailuresPath) : undefined;
+      if (entries) {
+        const { expired, unmatched } = markKnownFailures(failureClusters, entries, Date.now());
+        knownFailureNotes = [
+          ...expired.map(e => `   Known failure expired ${e.expiresAt}: ${describeKnownFailureEntry(e)}`),
+          ...unmatched.map(e => `   Known failure not in this run: ${describeKnownFailureEntry(e)}`),
+        ];
+      }
+    } catch (err) {
+      console.warn('⚠️  Known failures were not applied:', err instanceof Error ? err.message : err);
+    }
+
     // Phase 6: Code coverage - merged before gates so minCoverage can read it
     let coverage: ReportCoverage | undefined;
     try {
@@ -814,7 +831,7 @@ class SmartReporter implements Reporter {
     if (this.options.qualityGates) {
       try {
         const evaluator = new QualityGateEvaluator();
-        const clusters = clustering ? failureClusters.map((c) => ({ testIds: c.tests.map((t) => t.testId), tracking: c.tracking })) : undefined;
+        const clusters = clustering ? failureClusters.map((c) => ({ testIds: c.tests.map((t) => t.testId), tracking: c.tracking, known: c.known })) : undefined;
         qualityGateResult = evaluator.evaluate(this.options.qualityGates, this.results, comparison, coverage?.summary, clusters, quarantineFailed ? null : quarantineResult);
       } catch (err) {
         gatesFailed = true;
@@ -1042,6 +1059,10 @@ class SmartReporter implements Reporter {
     } else if (this.options.quarantine?.enabled) {
       console.log('   Quarantine: no tests exceed flakiness threshold');
     }
+
+    const knownClusters = failureClusters.filter(c => c.known).length;
+    if (knownClusters) console.log(`   Known failures: ${knownClusters} cluster(s) marked as known from ${knownFailuresPath}`);
+    for (const note of knownFailureNotes) console.log(note);
 
     return status ? { status } : undefined;
   }

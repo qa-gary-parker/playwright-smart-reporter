@@ -115,7 +115,7 @@ The filter bar above the list takes free text and filter tokens. The command pal
 | `project:` | A Playwright project name |
 | `suite:` | A suite name in the test's suite path |
 | `grade:` | A stability grade, `A` to `F` |
-| `signal:` | `new-failure`, `regression`, `flaky`, `quarantined`, `slow`, `fixed`, `new` |
+| `signal:` | `new-failure`, `regression`, `flaky`, `quarantined`, `slow`, `fixed`, `new`, `known` |
 | `owner:` | An owner, for example `@acme/payments` |
 
 - Tokens with the same key match any value (OR). Tokens with different keys must all match (AND).
@@ -310,6 +310,30 @@ notifications: [
 ```
 
 The live first-failure notification runs before clustering, so `newClusters` never sends it.
+
+#### Known failures
+
+A known failure is a cluster you already track, such as a product bug with a ticket. List its cluster id in `.smart-known-failures.json` in the report folder:
+
+```json
+{
+  "entries": [
+    { "clusterId": "3f9a1c2b7d4e5f60", "ticket": "SHOP-412", "reason": "Payments sandbox is down", "expiresAt": "2027-01-31" }
+  ]
+}
+```
+
+Only `clusterId` is required. **Copy known-failure entry** in the test detail copies an entry for the cluster of that test. The JSON export has the ids in `failureClusters[].id`. `knownFailures: { file }` names another file, relative to the report folder. You write this file; the reporter only reads it.
+
+An entry applies to every test in the cluster. A test that starts to fail later with the same error is also known.
+
+The report labels a known cluster **Known** in the Failures list and in Insights, shows the known count in the top bar, and finds its tests with the `signal:known` filter. The GitHub job summary and PR comment count known failures apart from new ones and list them last. Notifications do not change.
+
+- **`expiresAt`:** from that time the entry marks nothing, and the console names the entry in every run until you remove it.
+- **A cluster that is not in the run:** the console names the entry. Nothing else changes.
+- **A file with another shape**, or an `expiresAt` that is not a date: the reporter prints a warning and marks nothing. The gate CLI exits 1.
+
+Known failures still fail the run. To leave them out of the quality gates, see `excludeKnownFailures` in [Quality Gates](#quality-gates). Known failures and [quarantine](#flaky-test-quarantine) are separate: quarantine lists flaky tests by test id, and known failures list clusters. Known failures need `enableFailureClustering` (on by default).
 
 ### Causal Failure Timeline
 
@@ -799,6 +823,8 @@ The result shows in the top bar and in the Quality gate panel in Insights, and i
 
 `noNewClusters: true` counts failure clusters that are New: no run in history has them (see [Clusters across runs](#clusters-across-runs)). A recurring or regressed cluster does not count. The history is the last `maxHistoryRuns` runs, so a cluster last seen before them counts as new. A scoped rule counts the clusters with a test in scope. The rule is skipped with `enableFailureClustering: false`, and when history cannot tell a new cluster from an old one. The CLI reads `failureClusters` in the JSON export, which is left out when clustering is off.
 
+`excludeKnownFailures: true` leaves [known failures](#known-failures) out of four rules. `maxFailures`, `minPassRate` and `noNewFailures` do not count the tests of a known cluster, and `noNewClusters` does not count a known cluster. The rule line shows how many were left out, for example `0 (3 known excluded)`. The other rules count every test. It is off by default, and it is not a rule: set it beside `rules`, not inside one. Playwright still exits 1 when a test fails, so use it with the gate CLI on the JSON export.
+
 `maxDurationRegression: 20` fails the gate when the tests run more than 20% longer than the median of their passing runs. It adds up the tests that passed and have 5 passing runs, this run included (the tests that get a duration trend), so one test's jitter does not decide the gate. It is skipped when no test has that history.
 
 `noExpiredQuarantine: true` fails the gate when a [quarantine](#flaky-test-quarantine) entry was past its `expiresAt` when the run wrote the quarantine file. It also fails when quarantine is on but its data cannot be read, for example a manual file that is not valid JSON. It is skipped when there is no quarantine data: quarantine is off, or the CLI finds no quarantine file.
@@ -835,9 +861,9 @@ echo '{ "minPassRate": 95, "maxFlakyRate": 5 }' > gates.json
 npx playwright-smart-reporter gate --config gates.json --data smart-report-data.json
 ```
 
-`--data` defaults to `smart-report-data.json`. `noExpiredQuarantine` reads `.smart-quarantine.json` in the folder of the data file; `--quarantine-file <path>` names another file. Exit codes: `0` = all gates passed, `1` = a gate failed or the input is missing.
+`--data` defaults to `smart-report-data.json`. `noExpiredQuarantine` reads `.smart-quarantine.json` in the folder of the data file; `--quarantine-file <path>` names another file. `excludeKnownFailures` uses the known clusters that the run saved in the data file; `--known-failures <path>` reads a known-failures file instead, with `expiresAt` compared to the time of the run. Exit codes: `0` = all gates passed, `1` = a gate failed or the input is missing.
 
-To pass the rules as flags instead of a file, call the standalone script: `node node_modules/playwright-smart-reporter/dist/bin/gate.js --min-pass-rate 95 --max-flaky-rate 5`. It takes `--input <path>` for the JSON export, and `--max-failures`, `--min-stability-grade`, `--no-new-failures`, `--max-a11y-violations`, `--min-coverage`, `--max-duration-regression`, `--no-new-flaky`, `--no-new-clusters` and `--no-expired-quarantine`, with `--quarantine-file <path>` as above.
+To pass the rules as flags instead of a file, call the standalone script: `node node_modules/playwright-smart-reporter/dist/bin/gate.js --min-pass-rate 95 --max-flaky-rate 5`. It takes `--input <path>` for the JSON export, and `--max-failures`, `--min-stability-grade`, `--no-new-failures`, `--max-a11y-violations`, `--min-coverage`, `--max-duration-regression`, `--no-new-flaky`, `--no-new-clusters`, `--exclude-known-failures` and `--no-expired-quarantine`, with `--quarantine-file <path>` and `--known-failures <path>` as above.
 
 ### Flaky Test Quarantine
 
@@ -1155,7 +1181,8 @@ reporter: [
     onData: undefined,          // (data) => data | void: edit the report data before it is written (see Editing Report Data)
     metadataColumns: [],        // keys set with setMetadata() to show as columns in the test list (see Test Metadata and Columns)
     suspects: false,            // list the files changed since a new failure last passed, with git (see First Failing Commit and Suspects)
-    qualityGates: {},           // { maxFailures, minPassRate, maxFlakyRate, minStabilityGrade, noNewFailures, maxA11yViolations, maxA11yCritical, maxA11ySerious, minCoverage, maxDurationRegression, noNewFlaky, noNewClusters, noExpiredQuarantine, rules }
+    qualityGates: {},           // { maxFailures, minPassRate, maxFlakyRate, minStabilityGrade, noNewFailures, maxA11yViolations, maxA11yCritical, maxA11ySerious, minCoverage, maxDurationRegression, noNewFlaky, noNewClusters, noExpiredQuarantine, excludeKnownFailures, rules }
+    knownFailures: {},          // { file: '.smart-known-failures.json' } (see Known failures)
     quarantine: {},             // { enabled, outputFile: '.smart-quarantine.json', threshold: 0.3, maxQuarantined: 50, manualFile: '.smart-quarantine.manual.json', expiresAfterDays }
     branding: {},               // { logo, title, footer, hidePoweredBy }
     live: {},                   // { enabled, outputFile: '.smart-live-results.jsonl', dashboard, notifyOnFirstFailure }

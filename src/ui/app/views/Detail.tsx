@@ -15,7 +15,7 @@ import {
   statusLabel,
   type TestStatus,
 } from '../../components';
-import { commitsLabel, displayStatus, fileHref, formatDate, formatDuration, isFailing, location, plural, titlePath, type ReportTest } from '../data';
+import { commitsLabel, displayStatus, fileHref, formatDate, formatDuration, isFailing, knownTitle, location, plural, titlePath, type ReportTest } from '../data';
 import { failingStepIndex, failureSummary, parseExpectation, parseSnippet, requestFailed, timelineOf } from '../detail-model';
 import { MIN_SAMPLE_RUNS } from '../../../utils/stats';
 import { data, multiProject, navigate, route, sectionState, setSection, showToast } from '../store';
@@ -369,7 +369,9 @@ export function Detail({ t, onBack, onStep }: { t: ReportTest; onBack?: () => vo
               <FilterToken name="owner" value={o} />
             </button>
           ))}
-          {t.signals.map((s) => (
+          {t.signals.map((s) => s === 'known' && t.known ? (
+            <span class="signal" title={knownTitle(t.known)}>{['Known failure', t.known.ticket].filter(Boolean).join(' · ')}</span>
+          ) : (
             <span class="signal">{SIGNAL_LABEL[s] ?? s}</span>
           ))}
           {t.commits && <Commits c={t.commits} />}
@@ -384,6 +386,11 @@ export function Detail({ t, onBack, onStep }: { t: ReportTest; onBack?: () => vo
             <Button size="sm" icon="copy" kbd="c" onClick={() => copyText(failureSummary(t, path, data.value.meta.ci), 'Failure summary copied')}>
               Copy failure summary
             </Button>
+            {t.clusterId && (
+              <Button size="sm" icon="copy" onClick={() => copyText(JSON.stringify({ clusterId: t.clusterId, ticket: '', reason: '' }, null, 2), 'Known-failure entry copied')}>
+                Copy known-failure entry
+              </Button>
+            )}
             {t.aiPrompt && (
               <Button size="sm" icon="bot" onClick={() => copyText(t.aiPrompt!, 'AI prompt copied')}>
                 Copy AI prompt

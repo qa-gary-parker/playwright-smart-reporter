@@ -16,7 +16,7 @@ import { compilePattern } from '../analyzers/ownership';
 import { isExpired } from '../quarantine/quarantine-generator';
 
 // The run's failure clusters. The evaluator gets none when clustering is off.
-type GateClusters = Array<Pick<ReportCluster, 'testIds' | 'tracking'>>;
+type GateClusters = Array<Pick<ReportCluster, 'testIds' | 'tracking' | 'known'>>;
 
 const gradeMap: Record<string, number> = { A: 5, B: 4, C: 3, D: 2, F: 1 };
 
@@ -29,8 +29,11 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 export function validateQualityGates(config: QualityGateConfig): void {
   if (!isObject(config)) throw new Error('quality gate config must be an object.');
   const isRule = (key: string) => (GATE_RULES as readonly string[]).includes(key);
-  const unknown = Object.keys(config).find((key) => key !== 'rules' && !isRule(key));
+  const unknown = Object.keys(config).find((key) => key !== 'rules' && key !== 'excludeKnownFailures' && !isRule(key));
   if (unknown) throw new Error(`unknown quality gate rule "${unknown}". Known rules: ${GATE_RULES.join(', ')}.`);
+  if (config.excludeKnownFailures !== undefined && typeof config.excludeKnownFailures !== 'boolean') {
+    throw new Error(`excludeKnownFailures must be true or false (got ${JSON.stringify(config.excludeKnownFailures)}).`);
+  }
   if (config.rules === undefined) return;
   if (!Array.isArray(config.rules)) throw new Error('quality gate "rules" must be an array.');
 
@@ -96,6 +99,11 @@ function formatRate(count: number, total: number, round: (n: number) => number):
   return `${(round((count * 1000) / total) / 10).toFixed(1)}%`;
 }
 
+// Not for a skipped rule: it counted nothing.
+function withExcluded(rule: QualityGateRuleResult, excluded: number): QualityGateRuleResult {
+  return excluded > 0 && !rule.skipped ? { ...rule, actual: `${rule.actual} (${excluded} known excluded)` } : rule;
+}
+
 export class QualityGateEvaluator {
   evaluate(
     config: QualityGateConfig,
@@ -105,12 +113,13 @@ export class QualityGateEvaluator {
     clusters?: GateClusters,
     quarantine?: QuarantineFile | null,
   ): QualityGateResult {
-    const { rules: entries = [], ...flat } = config;
-    const rules = this.evaluateRules(flat, results, comparison, coverage, clusters, quarantine);
+    const { rules: entries = [], excludeKnownFailures, ...flat } = config;
+    const known = excludeKnownFailures === true ? new Set((clusters ?? []).filter(c => c.known).flatMap(c => c.testIds)) : undefined;
+    const rules = this.evaluateRules(flat, results, comparison, coverage, clusters, quarantine, known);
 
     for (const { id, scope, severity, ...rule } of entries) {
       const tests = scope ? results.filter(inScope(scope)) : results;
-      const [result] = this.evaluateRules(rule, tests, scope ? scopeComparison(comparison, tests) : comparison, coverage, clusters, quarantine);
+      const [result] = this.evaluateRules(rule, tests, scope ? scopeComparison(comparison, tests) : comparison, coverage, clusters, quarantine, known);
       if (!result) continue;
       const scopeText = scope && describeScope(scope);
       rules.push({
@@ -125,23 +134,28 @@ export class QualityGateEvaluator {
     return { passed, rules };
   }
 
+  // known: the tests of known clusters, when excludeKnownFailures is on
   private evaluateRules(
-    config: Omit<QualityGateConfig, 'rules'>,
+    config: Omit<QualityGateConfig, 'rules' | 'excludeKnownFailures'>,
     results: TestResultData[],
     comparison?: RunComparison,
     coverage?: CoverageSummary,
     clusters?: GateClusters,
     quarantine?: QuarantineFile | null,
+    known?: Set<string>,
   ): QualityGateRuleResult[] {
     const rules: QualityGateRuleResult[] = [];
     const stats = computeRunStats(results);
+    const counted = known ? results.filter(r => !(known.has(r.testId) && isFailedTest(r))) : results;
+    const excluded = results.length - counted.length;
+    const countedStats = excluded ? computeRunStats(counted) : stats;
 
     if (config.maxFailures !== undefined) {
-      rules.push(this.evaluateMaxFailures(config.maxFailures, stats));
+      rules.push(withExcluded(this.evaluateMaxFailures(config.maxFailures, countedStats), excluded));
     }
 
     if (config.minPassRate !== undefined) {
-      rules.push(this.evaluateMinPassRate(config.minPassRate, stats));
+      rules.push(withExcluded(this.evaluateMinPassRate(config.minPassRate, countedStats), excluded));
     }
 
     if (config.maxFlakyRate !== undefined) {
@@ -153,7 +167,7 @@ export class QualityGateEvaluator {
     }
 
     if (config.noNewFailures === true) {
-      rules.push(this.evaluateNoNewFailures(comparison));
+      rules.push(this.evaluateNoNewFailures(comparison, known));
     }
 
     // Phase 10: Accessibility
@@ -176,7 +190,7 @@ export class QualityGateEvaluator {
       rules.push(this.evaluateNoNewFlaky(comparison));
     }
     if (config.noNewClusters === true) {
-      rules.push(this.evaluateNoNewClusters(results, clusters));
+      rules.push(this.evaluateNoNewClusters(results, clusters, !!known));
     }
     if (config.noExpiredQuarantine === true) {
       rules.push(this.evaluateNoExpiredQuarantine(quarantine));
@@ -187,14 +201,15 @@ export class QualityGateEvaluator {
 
   // The clusters with a test among results, so a scoped rule counts its own. A cluster without tracking
   // means history had no cluster ids to compare with.
-  private evaluateNoNewClusters(results: TestResultData[], clusters?: GateClusters): QualityGateRuleResult {
+  private evaluateNoNewClusters(results: TestResultData[], clusters?: GateClusters, excludeKnown = false): QualityGateRuleResult {
     const skipped = (skipReason: string): QualityGateRuleResult => ({ rule: 'noNewClusters', passed: true, actual: 'N/A', threshold: '≤ 0', skipped: true, skipReason });
     if (!clusters) return skipped('clustering off');
     const ids = new Set(results.map(r => r.testId));
     const inScope = clusters.filter(c => c.testIds.some(id => ids.has(id)));
     if (inScope.some(c => !c.tracking)) return skipped('no cluster history');
-    const count = inScope.filter(c => c.tracking!.status === 'new').length;
-    return { rule: 'noNewClusters', passed: count === 0, actual: String(count), threshold: '≤ 0' };
+    const fresh = inScope.filter(c => c.tracking!.status === 'new');
+    const count = fresh.filter(c => !(excludeKnown && c.known)).length;
+    return withExcluded({ rule: 'noNewClusters', passed: count === 0, actual: String(count), threshold: '≤ 0' }, fresh.length - count);
   }
 
   // As of the run that wrote the quarantine file, so a gate run later gives the same result.
@@ -324,7 +339,7 @@ export class QualityGateEvaluator {
     return { rule, passed: count <= threshold, actual: String(count), threshold: `≤ ${threshold}` };
   }
 
-  private evaluateNoNewFailures(comparison?: RunComparison): QualityGateRuleResult {
+  private evaluateNoNewFailures(comparison?: RunComparison, known?: Set<string>): QualityGateRuleResult {
     if (!comparison) {
       return {
         rule: 'noNewFailures',
@@ -339,14 +354,15 @@ export class QualityGateEvaluator {
     // A failing test that did not run in the baseline run, new or not, counts, so a partial baseline cannot pass it silently.
     // JSON exported before 4.0.0 has no notInBaseline.
     const absent = [...comparison.changes.newTests, ...(comparison.changes.notInBaseline ?? [])];
-    const newFailureCount = comparison.changes.newFailures.length + absent.filter(isFailedTest).length;
+    const newFailures = [...comparison.changes.newFailures, ...absent.filter(isFailedTest)];
+    const newFailureCount = newFailures.filter(t => !known?.has(t.testId)).length;
 
-    return {
+    return withExcluded({
       rule: 'noNewFailures',
       passed: newFailureCount === 0,
       actual: String(newFailureCount),
       threshold: '≤ 0',
-    };
+    }, newFailures.length - newFailureCount);
   }
 
   // No coverage data fails the rule: a coverage floor that nothing measured is a misconfigured run.

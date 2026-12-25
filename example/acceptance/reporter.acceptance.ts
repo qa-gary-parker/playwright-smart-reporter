@@ -351,6 +351,42 @@ describe('AI analysis', () => {
   }, 60_000);
 });
 
+describe('known failures', () => {
+  it('leaves known clusters out of the gate, and the reporter and both gate CLIs give the same rule lines', () => {
+    const out = path.join(tmp, 'known-failures');
+    const qualityGates = { maxFailures: 0, minPassRate: 100, excludeKnownFailures: true };
+    const run = (knownFailures?: { file: string }) => {
+      const res = runSuite(out, { exportJson: true, qualityGates, knownFailures }, ['--retries=0'], 'test', { ACCEPTANCE_MATCH: 'cluster.fixtures.ts' });
+      return res.output.split('\n').filter((l) => /^ {2}[✓✗○] /.test(l));
+    };
+    const cli = (bin: string, ...args: string[]) => {
+      const res = spawnSync(process.execPath, [path.join(ROOT, 'dist/bin', bin), ...args], { cwd: out, encoding: 'utf8' });
+      return { status: res.status, lines: res.stdout.split('\n').filter((l) => /^ {2}[✓✗○] /.test(l)) };
+    };
+    const config = path.join(tmp, 'known-gates.json');
+    fs.writeFileSync(config, JSON.stringify(qualityGates));
+    const data = path.join(out, 'smart-report-data.json');
+
+    expect(run()).toEqual(['  ✗ Max failures         4 ≤ 0', '  ✗ Min pass rate        33.3% ≥ 100%']);
+    const ids = JSON.parse(fs.readFileSync(data, 'utf8')).failureClusters.map((c: { id: string }) => c.id);
+    expect(ids).toHaveLength(3);
+
+    fs.writeFileSync(path.join(out, '.smart-known-failures.json'), JSON.stringify({ entries: ids.map((clusterId: string) => ({ clusterId, ticket: 'QA-7' })) }));
+    const allKnown = ['  ✓ Max failures         0 (4 known excluded) ≤ 0', '  ✓ Min pass rate        100% (4 known excluded) ≥ 100%'];
+    expect(run()).toEqual(allKnown);
+    expect(cli('gate.js', '--input', data, '--config', config)).toEqual({ status: 0, lines: allKnown });
+    expect(cli('cli.js', 'gate', '--data', data, '--config', config)).toEqual({ status: 0, lines: allKnown });
+
+    // The cart cluster, with two tests, is not known
+    const some = path.join(out, 'known-some.json');
+    fs.writeFileSync(some, JSON.stringify({ entries: ids.slice(0, 2).map((clusterId: string) => ({ clusterId })) }));
+    const someKnown = ['  ✗ Max failures         2 (2 known excluded) ≤ 0', '  ✗ Min pass rate        50% (2 known excluded) ≥ 100%'];
+    expect(cli('gate.js', '--input', data, '--config', config, '--known-failures', some)).toEqual({ status: 1, lines: someKnown });
+    expect(cli('cli.js', 'gate', '--data', data, '--config', config, '--known-failures', some)).toEqual({ status: 1, lines: someKnown });
+    expect(run({ file: 'known-some.json' })).toEqual(someKnown);
+  }, 120_000);
+});
+
 describe('failure clustering', () => {
   it('splits timeouts by locator, merges failures that differ only in numbers, and keeps ids across runs', () => {
     const clusters = (out: string) => {

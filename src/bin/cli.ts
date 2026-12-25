@@ -42,6 +42,7 @@ Options:
   --config <path>    Path to gates config JSON file (required)
   --data <path>      Path to smart-report-data.json (default: smart-report-data.json)
   --quarantine-file <path>  Quarantine file for noExpiredQuarantine (default: .smart-quarantine.json in the folder of --data)
+  --known-failures <path>   Known-failures file for excludeKnownFailures (default: the known clusters saved in --data)
   --help             Show this help
 `);
     return;
@@ -99,6 +100,21 @@ Options:
     console.error(`Error: ${(err as Error).message}`);
     process.exitCode = 1;
     return;
+  }
+
+  const knownFailuresPath = parseFlag('--known-failures');
+  if (knownFailuresPath && data.failureClusters) {
+    const { markKnownFailures, readKnownFailures } = await import('../analyzers/known-failures');
+    try {
+      const entries = readKnownFailures(knownFailuresPath);
+      if (!entries) throw new Error(`Known-failures file not found: ${path.resolve(knownFailuresPath)}`);
+      const generatedAt = Date.parse(String(data.metadata?.generatedAt));
+      markKnownFailures(data.failureClusters, entries, Number.isNaN(generatedAt) ? Date.now() : generatedAt);
+    } catch (err) {
+      console.error(`Error: ${(err as Error).message}`);
+      process.exitCode = 1;
+      return;
+    }
   }
 
   const evaluator = new QualityGateEvaluator();

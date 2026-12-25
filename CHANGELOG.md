@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Known failures.** List the cluster ids you already track in `.smart-known-failures.json`, with an optional ticket, reason and `expiresAt`. The report, the GitHub summary and the PR comment label them, and `qualityGates.excludeKnownFailures` leaves them out of `maxFailures`, `minPassRate`, `noNewFailures` and `noNewClusters`. The gate CLIs take `--known-failures <path>`. See [Known failures](README.md#known-failures).
+
 ## [4.1.0] - 2026-12-25
 
 A quality gate that passed on 4.0.3 can now fail: any gate CLI run, with or without `noExpiredQuarantine`, exits 1 when the quarantine file lacks a valid `generatedAt` or a list of entries. Files the reporter writes are not affected.
