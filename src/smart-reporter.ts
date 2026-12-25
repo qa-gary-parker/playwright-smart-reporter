@@ -1076,11 +1076,11 @@ class SmartReporter implements Reporter {
         delete attempt.attachments;
         delete attempt.tracePath;
       } else if (attempt.attachments) {
-        this.attachmentCollector.saveInlineScreenshots(attempt.attachments.screenshots);
+        this.attachmentCollector.saveInlineScreenshots(attempt.attachments.screenshots, attempt.attachments.snapshots);
       }
     }
     if (r.attachments) {
-      this.attachmentCollector.saveInlineScreenshots(r.attachments.screenshots);
+      this.attachmentCollector.saveInlineScreenshots(r.attachments.screenshots, r.attachments.snapshots);
       if (r.screenshot) r.screenshot = r.attachments.screenshots[0];
     }
   }
@@ -1120,10 +1120,10 @@ class SmartReporter implements Reporter {
 
 }
 
-// A retried attempt keeps its screenshots, videos and traces; the rest of its result is dropped.
+// A retried attempt keeps its screenshots, snapshots, videos and traces; the rest of its result is dropped.
 function keepAttemptEvidence(from: TestResultData, attempt: AttemptData): void {
-  const { screenshots = [], videos = [], traces = [] } = from.attachments ?? {};
-  if (screenshots.length + videos.length + traces.length > 0) attempt.attachments = { screenshots, videos, traces };
+  const { screenshots = [], videos = [], traces = [], snapshots } = from.attachments ?? {};
+  if (screenshots.length + videos.length + traces.length > 0 || snapshots) attempt.attachments = { screenshots, videos, traces, ...(snapshots && { snapshots }) };
   if (from.tracePath) attempt.tracePath = from.tracePath;
 }
 

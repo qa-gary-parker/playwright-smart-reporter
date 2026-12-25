@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Snapshot diff.** A failed `toHaveScreenshot` or `toMatchSnapshot` image comparison has its own **Snapshots** section in the test detail, with Diff, Actual, Expected and Side by side views. The Gallery shows one tile for each snapshot. The failure bundle lists each snapshot's name and images.
+
+### Changed
+- **Snapshot images left `attachments.screenshots`.** The expected, actual and diff images of an image snapshot are now in the new `attachments.snapshots` (`[{ name, expected?, actual?, diff? }]`). An `onData` function that reads them from `screenshots` must read `snapshots` instead.
+
 ## [4.1.0] - 2026-12-25
 
 A quality gate that passed on 4.0.3 can now fail: any gate CLI run, with or without `noExpiredQuarantine`, exits 1 when the quarantine file lacks a valid `generatedAt` or a list of entries. Files the reporter writes are not affected.

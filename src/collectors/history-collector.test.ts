@@ -552,6 +552,17 @@ describe('HistoryCollector', () => {
       expect(collector.getTestHistory('t').map((e) => e.passed)).toEqual([true, false]);
     });
 
+    it('keeps the image snapshots of a test in the drilldown snapshot, without the images stored inline', () => {
+      const snapshots = [
+        { name: 'home.png', expected: 'shot-1.png', actual: 'shot-2.png', diff: 'data:image/png;base64,AAAA' },
+        { name: 'inline.png', actual: 'data:image/png;base64,BBBB' },
+      ];
+      runIn(outputDir, { runId: '1', enableHistoryDrilldown: true }, [createTestResult({ attachments: { screenshots: [], snapshots, videos: [], traces: [], custom: [] } })]);
+
+      const saved = JSON.parse(fs.readFileSync(path.join(outputDir, 'history-runs/run-1.json'), 'utf8'));
+      expect(saved.tests['test-1'].attachments).toEqual({ screenshots: [], snapshots: [{ name: 'home.png', expected: 'shot-1.png', actual: 'shot-2.png' }], videos: [], traces: [], custom: [] });
+    });
+
     it('deletes the run files and drilldown snapshots of runs that maxHistoryRuns leaves out', () => {
       for (const n of [1, 2, 3, 4]) runIn(outputDir, { runId: `${n}`, maxHistoryRuns: 2, enableHistoryDrilldown: true }, [createTestResult()]);
 
