@@ -14,6 +14,7 @@ import {
   parseError,
   writeFailureBundle,
   type AgentFailure,
+  type AgentFlakyTest,
   type FailureBundle,
 } from './failure-bundle';
 
@@ -124,6 +125,51 @@ const EXPORT_FAILURE: AgentFailure = {
   trace: { steps: [{ title: "Click locator('#export')", category: 'pw:api', duration: 30000 }], network: [], console: [] },
 };
 
+const FLAKY_ID = 'tests/home.spec.ts::flaky search';
+const RENDERS_ID = 'tests/home.spec.ts::renders';
+const NO_HISTORY = { runs: 0, passed: 0, failed: 0, skipped: 0, recent: [] };
+const SUMMARY = { total: 5, passed: 3, failed: 2, skipped: 0, flaky: 1, passRate: 60, duration: 42000 };
+const FLAKY_SEARCH: AgentFlakyTest = {
+  id: FLAKY_ID,
+  title: 'flaky search',
+  location: 'tests/home.spec.ts',
+  attempts: [{ retry: 1, status: 'passed', duration: 1500, error: 'Error: first attempt failed' }],
+  history: { ...NO_HISTORY, signals: ['flaky'] },
+};
+const CLUSTER = {
+  id: 'c-1a2b',
+  errorType: 'toBeVisible failed',
+  testIds: [LOGIN_FAILURE.id],
+  tracking: { status: 'recurring' as const, runs: 3, since: '2026-10-06T12:00:00.000Z', trend: [0, 1, 1, 1] },
+};
+const GATES = { passed: false, rules: [{ rule: 'maxFailures', passed: false, actual: '2', threshold: '0' }] };
+const BASELINE_RUN = { runId: 'run-base', timestamp: '2026-10-07T12:00:00.000Z', total: 5, passed: 5, failed: 0, skipped: 0, flaky: 0, slow: 0, duration: 40000, passRate: 100 };
+
+// The fixture plus what a run with history, clustering and gates adds.
+const loadRunFixture = (): ReportData => {
+  const data = loadFixture();
+  const flaky = data.tests.find((t) => t.testId === FLAKY_ID)!;
+  flaky.line = 9;
+  flaky.project = 'chromium';
+  flaky.attempts = [
+    { retry: 0, status: 'failed', duration: 6000, error: 'Error: first attempt failed\n    at /ci/workspace/tests/home.spec.ts:9:3', steps: [] },
+    { retry: 1, status: 'passed', duration: 1500, steps: [] },
+  ];
+  flaky.history = [
+    { passed: true, duration: 1400, timestamp: '2026-10-06T12:00:00.000Z' },
+    { passed: false, duration: 6000, timestamp: '2026-10-07T12:00:00.000Z' },
+  ];
+  flaky.flakinessScore = 0.5;
+  data.clusters = [CLUSTER];
+  data.gates = GATES;
+  data.comparison = {
+    baselineRun: { ...BASELINE_RUN },
+    currentRun: { ...BASELINE_RUN, runId: 'run-fixture', timestamp: '2026-10-08T12:00:00.000Z', passed: 3, failed: 2, flaky: 1, passRate: 60 },
+    changes: { newFailures: [LOGIN_FAILURE.id], fixedTests: [RENDERS_ID], newTests: [], regressions: [], improvements: [], notInBaseline: [] },
+  };
+  return data;
+};
+
 describe('buildFailureBundle', () => {
   it('builds a versioned bundle of exactly the unexpected failures, without bodies or the AI prompt', () => {
     expect(buildFailureBundle(loadFixture(), OPTS)).toStrictEqual({
@@ -139,7 +185,63 @@ describe('buildFailureBundle', () => {
         failed: 2,
       },
       failures: [LOGIN_FAILURE, EXPORT_FAILURE],
+      summary: SUMMARY,
+      clusters: [],
+      flaky: [FLAKY_SEARCH],
     });
+  });
+
+  it('adds the run summary with the gate result and the baseline changes, the clusters, and the tests that passed on a retry', () => {
+    const bundle = buildFailureBundle(loadRunFixture(), OPTS);
+    expect(bundle.summary).toStrictEqual({
+      ...SUMMARY,
+      gate: GATES,
+      baseline: { runId: 'run-base', timestamp: '2026-10-07T12:00:00.000Z', newFailures: [LOGIN_FAILURE.id], fixedTests: [RENDERS_ID] },
+    });
+    expect(bundle.clusters).toStrictEqual([{ id: 'c-1a2b', label: 'toBeVisible failed', testIds: [LOGIN_FAILURE.id], tracking: CLUSTER.tracking }]);
+    expect(bundle.flaky).toStrictEqual([
+      {
+        id: FLAKY_ID,
+        title: 'flaky search',
+        location: 'tests/home.spec.ts:9',
+        project: 'chromium',
+        attempts: [
+          { retry: 0, status: 'failed', duration: 6000, error: 'Error: first attempt failed' },
+          { retry: 1, status: 'passed', duration: 1500 },
+        ],
+        divergence: 'Attempt 1 failed after 6.0s; attempt 2 passed in 1.5s',
+        history: { runs: 2, passed: 1, failed: 1, skipped: 0, recent: ['passed', 'failed'], signals: ['flaky'], flakinessScore: 0.5 },
+      },
+    ]);
+    expect(bundle.failures.map((f) => f.id)).toEqual([LOGIN_FAILURE.id, EXPORT_FAILURE.id]);
+  });
+
+  it('leaves out the summary and the clusters when the source has none', () => {
+    const { meta, tests } = loadFixture();
+    const bundle = buildFailureBundle({ meta, tests }, OPTS);
+    expect(Object.keys(bundle)).toEqual(['format', 'schemaVersion', 'run', 'failures', 'flaky']);
+    expect(bundle.flaky).toStrictEqual([FLAKY_SEARCH]);
+  });
+
+  it('keeps the ids in the summary, the clusters and the flaky tests exact, and redacts their text', () => {
+    const data = loadRunFixture();
+    const secret = 'checkout-token-1';
+    const id = `tests/${secret}.spec.ts::pays`;
+    const flaky = data.tests.find((t) => t.testId === FLAKY_ID)!;
+    Object.assign(flaky, { testId: id, file: `tests/${secret}.spec.ts`, title: `pays with ${secret}` });
+    flaky.attempts![0].error = `Error: card ${secret} declined`;
+    data.clusters = [{ ...CLUSTER, id: secret, errorType: `Error: card ${secret} declined`, testIds: [id] }];
+    data.gates = { passed: false, rules: [{ rule: 'maxFailures', passed: false, actual: `2 (${secret})`, threshold: '0' }] };
+    data.comparison!.baselineRun.runId = secret;
+    data.comparison!.changes.newFailures = [id];
+    data.comparison!.changes.fixedTests = [id];
+
+    const bundle = buildFailureBundle(data, { rootDir: '/repo', env: { API_TOKEN: secret } });
+    expect(bundle.summary!.baseline).toStrictEqual({ runId: secret, timestamp: '2026-10-07T12:00:00.000Z', newFailures: [id], fixedTests: [id] });
+    expect(bundle.summary!.gate!.rules[0].actual).toBe('2 ([REDACTED])');
+    expect(bundle.clusters).toStrictEqual([{ id: secret, label: 'Error: card [REDACTED] declined', testIds: [id], tracking: CLUSTER.tracking }]);
+    expect(bundle.flaky![0]).toMatchObject({ id, title: 'pays with [REDACTED]', location: `tests/${secret}.spec.ts:9` });
+    expect(bundle.flaky![0].attempts[0].error).toBe('Error: card [REDACTED] declined');
   });
 
   it('keeps test ids, files and source paths exact, so a failure can be fetched by its id', () => {
@@ -260,6 +362,17 @@ describe('assertFailureBundle', () => {
     expect(assertFailureBundle(bundle)).toBe(bundle);
   });
 
+  it('accepts a bundle written by 4.1, which has no summary, clusters or flaky tests', () => {
+    const { summary: _summary, clusters: _clusters, flaky: _flaky, ...old } = valid();
+    expect(assertFailureBundle(old)).toBe(old);
+  });
+
+  it('rejects a summary, clusters or flaky tests of the wrong type', () => {
+    for (const field of ['summary', 'clusters', 'flaky']) {
+      expect(() => assertFailureBundle({ ...valid(), [field]: 'none' }), field).toThrow(`Invalid failure bundle: ${field} has the wrong type`);
+    }
+  });
+
   it('rejects other formats, other schema versions, and failures missing required fields', () => {
     expect(() => assertFailureBundle({ ...valid(), format: 'ctrf' })).toThrow(
       'Not a failure bundle: format must be "playwright-smart-reporter/failures"',
@@ -320,6 +433,48 @@ describe('loadFailureBundle and writeFailureBundle', () => {
       history: { runs: 0, passed: 0, failed: 0, skipped: 0, recent: [], signals: [] },
       trace: { steps: [], network: [], console: [] },
     });
+  });
+
+  it('builds the summary, the clusters and the flaky tests from the exportJson output, without history', () => {
+    const data = loadRunFixture();
+    const tests = data.tests as TestResultData[];
+    const byId = (id: string) => tests.find((t) => t.testId === id)!;
+    const comparison = {
+      baselineRun: BASELINE_RUN,
+      currentRun: BASELINE_RUN,
+      changes: { newFailures: [byId(LOGIN_FAILURE.id)], fixedTests: [byId(RENDERS_ID)], newTests: [], regressions: [], improvements: [], notInBaseline: [], newFlaky: [] },
+    };
+    const clusters = [{ id: CLUSTER.id, errorType: CLUSTER.errorType, count: 1, tests: [byId(LOGIN_FAILURE.id)], tracking: CLUSTER.tracking }];
+    const jsonFile = exportJsonData(tests, { runs: [], tests: {} }, Date.now(), {}, comparison, clusters, dir, undefined, GATES);
+    const bundle = loadFailureBundle(jsonFile, OPTS);
+    const { duration, ...summary } = bundle.summary!;
+    expect(duration).toBeGreaterThanOrEqual(0);
+    expect(summary).toStrictEqual({
+      total: 5,
+      passed: 3,
+      failed: 2,
+      skipped: 0,
+      flaky: 1,
+      passRate: 60,
+      gate: GATES,
+      baseline: { runId: 'run-base', timestamp: '2026-10-07T12:00:00.000Z', newFailures: [LOGIN_FAILURE.id], fixedTests: [RENDERS_ID] },
+    });
+    expect(bundle.clusters).toStrictEqual([{ id: 'c-1a2b', label: 'toBeVisible failed', testIds: [LOGIN_FAILURE.id], tracking: CLUSTER.tracking }]);
+    expect(bundle.flaky).toStrictEqual([
+      {
+        id: FLAKY_ID,
+        title: 'flaky search',
+        location: 'tests/home.spec.ts:9',
+        project: 'chromium',
+        attempts: [{ retry: 1, status: 'passed', duration: 1500, error: 'Error: first attempt failed' }],
+        history: { ...NO_HISTORY, signals: [], flakinessScore: 0.5 },
+      },
+    ]);
+  });
+
+  it('gives an empty cluster list for an exportJson output that has no clusters', () => {
+    const jsonFile = exportJsonData(loadFixture().tests as TestResultData[], { runs: [], tests: {} }, 0, {}, undefined, undefined, dir);
+    expect(loadFailureBundle(jsonFile, OPTS).clusters).toStrictEqual([]);
   });
 
   it('rejects JSON that is none of the supported inputs', () => {

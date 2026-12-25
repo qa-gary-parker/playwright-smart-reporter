@@ -1,8 +1,8 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import type { JsonExportData } from '../generators/json-exporter';
-import { SCHEMA_VERSION, type ReportData, type ReportTest, type Signal } from '../report-data/schema';
-import type { AttemptData, CIInfo, NetworkLogEntry } from '../types';
+import { SCHEMA_VERSION, type ReportCluster, type ReportData, type ReportSummary, type ReportTest, type Signal } from '../report-data/schema';
+import type { AttemptData, CIInfo, ClusterTracking, NetworkLogEntry, QualityGateResult } from '../types';
 import { divergenceSummary } from '../analyzers/attempt-compare';
 import { createRedactor } from './redact';
 
@@ -30,6 +30,10 @@ type SourceTest = ReportTest & { timeline?: TimelineData };
 export interface FailureBundleSource {
   meta: Pick<ReportData['meta'], 'generatedAt' | 'reporterVersion' | 'projectName' | 'ci'> & { runId?: string };
   tests: SourceTest[];
+  summary?: Pick<ReportSummary, 'total' | 'passed' | 'failed' | 'skipped' | 'flaky' | 'passRate' | 'duration'>;
+  clusters?: Array<Pick<ReportCluster, 'id' | 'errorType' | 'testIds' | 'tracking'>>;
+  comparison?: { baselineRun: { runId: string; timestamp: string }; changes: { newFailures: string[]; fixedTests: string[] } };
+  gates?: QualityGateResult;
 }
 
 export interface SourcePath {
@@ -112,6 +116,36 @@ export interface AgentFailure {
   trace: { steps: AgentStep[]; network: AgentNetworkEntry[]; console: AgentConsoleEntry[] };
 }
 
+export interface AgentRunSummary {
+  total: number;
+  passed: number;
+  failed: number;
+  skipped: number;
+  flaky: number;
+  passRate: number | null;
+  duration: number;
+  gate?: QualityGateResult;
+  baseline?: { runId: string; timestamp: string; newFailures: string[]; fixedTests: string[] };
+}
+
+export interface AgentCluster {
+  id: string;
+  label: string;
+  testIds: string[];
+  tracking?: ClusterTracking;
+}
+
+// A test that passed on a retry in this run.
+export interface AgentFlakyTest {
+  id: string;
+  title: string;
+  location: string;
+  project?: string;
+  attempts: AgentAttempt[];
+  divergence?: string;
+  history: AgentHistory;
+}
+
 export interface FailureBundle {
   format: typeof FAILURE_BUNDLE_FORMAT;
   schemaVersion: typeof FAILURE_BUNDLE_SCHEMA_VERSION;
@@ -125,6 +159,10 @@ export interface FailureBundle {
     failed: number;
   };
   failures: AgentFailure[];
+  // Absent in a bundle that 4.1 or older wrote.
+  summary?: AgentRunSummary;
+  clusters?: AgentCluster[];
+  flaky?: AgentFlakyTest[];
 }
 
 export interface FailureBundleOptions {
@@ -204,19 +242,48 @@ function failingStep(t: SourceTest): AgentFailure['failingStep'] {
   return best && { title: best.title, category: best.category, start: best.start, end: best.end };
 }
 
+function attemptsAndHistory(t: SourceTest): Pick<AgentFailure, 'attempts' | 'divergence' | 'history'> {
+  const history = t.history ?? [];
+  const outcomeOf = (h: (typeof history)[number]) => (h.skipped ? 'skipped' : h.passed ? 'passed' : 'failed');
+  const attempts: AttemptData[] = t.attempts?.length
+    ? t.attempts
+    : [{ retry: t.retry, status: t.status, duration: t.duration, error: t.error, steps: [] }];
+  const divergence = divergenceSummary(attempts, t.expectedStatus);
+  return {
+    attempts: attempts.map((a) => ({
+      retry: a.retry,
+      status: a.status,
+      duration: a.duration,
+      ...(a.error && { error: parseError(a.error).message }),
+    })),
+    ...(divergence && { divergence }),
+    history: {
+      runs: history.length,
+      passed: history.filter((h) => outcomeOf(h) === 'passed').length,
+      failed: history.filter((h) => outcomeOf(h) === 'failed').length,
+      skipped: history.filter((h) => outcomeOf(h) === 'skipped').length,
+      recent: history.slice(-RECENT_RUNS).map(outcomeOf),
+      signals: t.signals ?? [],
+      ...(t.flakinessScore !== undefined && { flakinessScore: t.flakinessScore }),
+      ...(t.stabilityScore?.grade && { stabilityGrade: t.stabilityScore.grade }),
+      ...(t.averageDuration !== undefined && { averageDuration: t.averageDuration }),
+    },
+  };
+}
+
+const locationOf = (t: Pick<SourceTest, 'file' | 'line'>) => `${t.file}${t.line !== undefined ? `:${t.line}` : ''}`;
+
+function toFlaky(t: SourceTest): AgentFlakyTest {
+  return { id: t.testId, title: t.title, location: locationOf(t), ...(t.project && { project: t.project }), ...attemptsAndHistory(t) };
+}
+
 function toFailure(t: SourceTest, rootDir: string): AgentFailure {
   const parsed = parseError(t.error ?? '');
   const location = t.errorLocation ?? parsed.frame;
   const entries = (t.networkLogs?.entries ?? []).map(toNetworkEntry);
   const consoleEntries = t.timeline?.lanes.console ?? [];
-  const history = t.history ?? [];
-  const outcomeOf = (h: (typeof history)[number]) => (h.skipped ? 'skipped' : h.passed ? 'passed' : 'failed');
-  const recent = history.slice(-RECENT_RUNS).map(outcomeOf);
-  const attempts: AttemptData[] = t.attempts?.length
-    ? t.attempts
-    : [{ retry: t.retry, status: t.status, duration: t.duration, error: t.error, steps: [] }];
   const step = failingStep(t);
-  const divergence = divergenceSummary(attempts, t.expectedStatus);
+  const { attempts, divergence, history } = attemptsAndHistory(t);
 
   return {
     id: t.testId,
@@ -238,29 +305,14 @@ function toFailure(t: SourceTest, rootDir: string): AgentFailure {
     ...(t.errorSnippet && { codeFrame: t.errorSnippet }),
     callLog: parsed.callLog,
     ...(step && { failingStep: step }),
-    attempts: attempts.map((a) => ({
-      retry: a.retry,
-      status: a.status,
-      duration: a.duration,
-      ...(a.error && { error: parseError(a.error).message }),
-    })),
+    attempts,
     ...(divergence && { divergence }),
     ...(t.networkLogs && {
       network: { totalRequests: t.networkLogs.totalRequests, failed: entries.filter((e) => e.status >= 400 || e.status <= 0) },
     }),
     ...(t.timeline && { console: consoleEntries.filter((c) => /^(error|warn)/i.test(c.level)) }),
     ...(t.timeline?.firstAnomaly && { anomaly: t.timeline.firstAnomaly }),
-    history: {
-      runs: history.length,
-      passed: history.filter((h) => outcomeOf(h) === 'passed').length,
-      failed: history.filter((h) => outcomeOf(h) === 'failed').length,
-      skipped: history.filter((h) => outcomeOf(h) === 'skipped').length,
-      recent,
-      signals: t.signals ?? [],
-      ...(t.flakinessScore !== undefined && { flakinessScore: t.flakinessScore }),
-      ...(t.stabilityScore?.grade && { stabilityGrade: t.stabilityScore.grade }),
-      ...(t.averageDuration !== undefined && { averageDuration: t.averageDuration }),
-    },
+    history,
     trace: {
       steps: t.timeline
         ? t.timeline.lanes.steps.map((s) => ({
@@ -281,7 +333,15 @@ function toFailure(t: SourceTest, rootDir: string): AgentFailure {
 export function buildFailureBundle(source: FailureBundleSource, opts: FailureBundleOptions): FailureBundle {
   const redact = createRedactor(opts.env);
   const failures = source.tests.filter(isFailure).map((t) => toFailure(t, opts.rootDir));
-  const { meta } = source;
+  const flaky = source.tests.filter((t) => t.outcome === 'flaky').map(toFlaky);
+  const clusters = source.clusters?.map((c): AgentCluster => ({ id: c.id, label: c.errorType, testIds: c.testIds, ...(c.tracking && { tracking: c.tracking }) }));
+  const { meta, summary: s, comparison: cmp } = source;
+  const baseline = cmp && {
+    runId: cmp.baselineRun.runId,
+    timestamp: cmp.baselineRun.timestamp,
+    newFailures: cmp.changes.newFailures,
+    fixedTests: cmp.changes.fixedTests,
+  };
   // One redaction pass over the finished bundle, so no field can be missed. Ids and paths stay exact:
   // they are how a failure is looked up, and they come from the code, not from the run.
   const bundle = redact.deep<FailureBundle>({
@@ -297,8 +357,26 @@ export function buildFailureBundle(source: FailureBundleSource, opts: FailureBun
       failed: failures.length,
     },
     failures,
+    ...(s && {
+      summary: {
+        total: s.total,
+        passed: s.passed,
+        failed: s.failed,
+        skipped: s.skipped,
+        flaky: s.flaky,
+        passRate: s.passRate,
+        duration: s.duration,
+        ...(source.gates && { gate: source.gates }),
+        ...(baseline && { baseline }),
+      },
+    }),
+    ...(clusters && { clusters }),
+    flaky,
   });
   bundle.failures = bundle.failures.map((f, i) => ({ ...f, id: failures[i].id, file: failures[i].file, source: failures[i].source }));
+  if (bundle.summary && baseline) bundle.summary.baseline = baseline;
+  if (clusters) bundle.clusters = bundle.clusters!.map((c, i) => ({ ...c, id: clusters[i].id, testIds: clusters[i].testIds }));
+  bundle.flaky = bundle.flaky!.map((f, i) => ({ ...f, id: flaky[i].id, location: flaky[i].location }));
   return bundle;
 }
 
@@ -327,11 +405,23 @@ export function assertFailureBundle(value: unknown): FailureBundle {
       Array.isArray(f.trace?.console);
     if (!ok) throw new Error(`Invalid failure bundle: failures[${i}] is missing required fields`);
   });
+  const wrong = (['summary', 'clusters', 'flaky'] as const).find(
+    (k) => b[k] !== undefined && (k === 'summary' ? typeof b[k] !== 'object' || b[k] === null : !Array.isArray(b[k])),
+  );
+  if (wrong) throw new Error(`Invalid failure bundle: ${wrong} has the wrong type`);
   return b as FailureBundle;
 }
 
 function fromJsonExport(data: JsonExportData): FailureBundleSource {
+  const ids = (tests: Array<{ testId: string }>) => tests.map((t) => t.testId);
   return {
+    summary: data.summary,
+    clusters: data.failureClusters ?? [],
+    gates: data.qualityGates,
+    comparison: data.comparison && {
+      baselineRun: data.comparison.baselineRun,
+      changes: { newFailures: ids(data.comparison.changes.newFailures), fixedTests: ids(data.comparison.changes.fixedTests) },
+    },
     meta: {
       generatedAt: data.metadata.generatedAt,
       reporterVersion: data.metadata.reporterVersion,
@@ -377,7 +467,7 @@ export function summarizeFailure(f: AgentFailure) {
   return {
     id: f.id,
     title: f.title,
-    location: `${f.file}${f.line !== undefined ? `:${f.line}` : ''}`,
+    location: locationOf(f),
     ...(f.project && { project: f.project }),
     status: f.status,
     error: f.error.message.split('\n')[0],

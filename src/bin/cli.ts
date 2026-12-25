@@ -259,8 +259,9 @@ async function runMcp(): Promise<void> {
     console.log(`
 Usage: playwright-smart-reporter mcp [options]
 
-Start an MCP server on stdio with the tools list_failures, get_failure, and
-get_trace_context. Register it with Claude Code:
+Start an MCP server on stdio with the tools list_failures, get_failure,
+get_trace_context, get_run_summary, list_clusters, and list_flaky_tests.
+Register it with Claude Code:
 
   claude mcp add smart-reporter -- npx playwright-smart-reporter mcp --data ./smart-report-failures.json
 
