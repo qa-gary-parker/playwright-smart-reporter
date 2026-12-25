@@ -132,9 +132,10 @@ export function GroupHeader({
   );
 }
 
-export type Signal = 'new-failure' | 'regression' | 'flaky' | 'quarantined' | 'slow';
+export type Signal = 'known' | 'new-failure' | 'regression' | 'flaky' | 'quarantined' | 'slow';
 
 const SIGNAL_LABEL: Record<Signal, string> = {
+  known: 'Known',
   'new-failure': 'New failure',
   regression: 'Regression',
   flaky: 'Flaky',
@@ -142,7 +143,7 @@ const SIGNAL_LABEL: Record<Signal, string> = {
   slow: 'Slow',
 };
 
-const SIGNAL_ORDER: Signal[] = ['new-failure', 'regression', 'flaky', 'quarantined', 'slow'];
+const SIGNAL_ORDER: Signal[] = ['known', 'new-failure', 'regression', 'flaky', 'quarantined', 'slow'];
 
 export function topSignal(signals: Signal[]): Signal | undefined {
   return SIGNAL_ORDER.find((s) => signals.includes(s));

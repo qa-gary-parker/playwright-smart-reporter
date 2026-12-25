@@ -600,3 +600,51 @@ test('metadata columns line up under their headers, and a test without values ha
     expect(cell!.width).toBe(head!.width);
   }
 });
+
+test('a known failure cluster is labelled in the list, the top bar, Insights and the detail, and signal:known finds its tests', async ({ page }) => {
+  await page.addInitScript(() => {
+    let value: unknown;
+    type Data = { tests: Array<{ testId: string; signals: string[]; known?: object }>; clusters: Array<{ testIds: string[]; known?: object }> };
+    Object.defineProperty(window, '__SMART_DATA__', {
+      configurable: true,
+      get: () => value,
+      set: (d: Data) => {
+        const known = { ticket: 'QA-7', reason: 'payments sandbox is down', expiresAt: '2999-01-01' };
+        d.clusters[0].known = known;
+        for (const t of d.tests.filter((t) => d.clusters[0].testIds.includes(t.testId))) Object.assign(t, { known, signals: [...t.signals, 'known'] });
+        value = d;
+      },
+    });
+  });
+  await page.goto(url('screen=failures&mode=light'));
+  const tree = page.getByRole('tree', { name: 'Failures' });
+  await expect(tree.locator('.group__meta')).toHaveText(['Known · QA-7']);
+  await expect(tree.locator('.group', { has: page.locator('.group__meta') }).locator('.group__count')).toHaveText('2');
+  await expect(page.getByLabel('Run result')).toContainText('14 failed, 2 known');
+
+  await page.goto(url('mode=light', `#/q/failures?q=${encodeURIComponent('signal:known')}`));
+  await expect(page.locator('.pane__count')).toHaveText('2');
+  await expect(tree.getByRole('treeitem').locator('.signal')).toHaveText(['Known', 'Known']);
+  await tree.getByRole('treeitem', { level: 2 }).first().click();
+  const label = page.getByRole('article', { name: 'Test detail' }).locator('.signal', { hasText: 'Known' });
+  await expect(label).toHaveText('Known failure · QA-7');
+  await expect(label).toHaveAttribute('title', 'payments sandbox is down. Expires 2999-01-01');
+
+  await page.goto(url('screen=insights&mode=light'));
+  const clusters = page.locator('.panel', { has: page.getByRole('heading', { name: 'Failure clusters' }) });
+  await expect(clusters.locator('.lines__item').first().locator('.signal')).toHaveText(['Recurring, 4 runs', 'Known']);
+  await expect(clusters.locator('.panel__meta')).toHaveText('7 clusters, 1 known');
+});
+
+test('Copy known-failure entry copies an entry for the cluster of the selected test', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto(url('screen=failures&mode=light'));
+  await page.getByRole('button', { name: 'Copy known-failure entry' }).click();
+  await expect(page.getByRole('status')).toHaveText('Known-failure entry copied');
+  const clusterId = await page.evaluate(() => {
+    const d = (window as unknown as { __SMART_DATA__: { tests: Array<{ title: string; clusterId?: string }> } }).__SMART_DATA__;
+    return d.tests.find((t) => t.title.startsWith('pays with a saved card'))!.clusterId;
+  });
+  expect(clusterId).toMatch(/\S/);
+  expect(JSON.parse(await page.evaluate(() => navigator.clipboard.readText()))).toEqual({ clusterId, ticket: '', reason: '' });
+});

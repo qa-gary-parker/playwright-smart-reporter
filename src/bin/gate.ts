@@ -8,6 +8,7 @@ import { formatGateReport } from '../gates/quality-gate-reporter';
 import { toTestResultData, type JsonClusterEntry, type JsonTestEntry } from '../generators/json-exporter';
 import type { CoverageSummary } from '../report-data/schema';
 import { readQuarantineFile } from '../quarantine/quarantine-generator';
+import { markKnownFailures, readKnownFailures } from '../analyzers/known-failures';
 
 interface GateOptions {
   inputPath: string;
@@ -24,6 +25,8 @@ interface GateOptions {
   noNewClusters?: boolean;
   noExpiredQuarantine?: boolean;
   quarantinePath?: string;
+  knownFailuresPath?: string;
+  excludeKnownFailures?: boolean;
 }
 
 function printUsage(): void {
@@ -47,6 +50,8 @@ Options:
   --no-new-clusters           Fail if a failure cluster is new: no run in history had it
   --no-expired-quarantine     Fail if a quarantine entry was past its expiresAt when the quarantine file was written
   --quarantine-file <path>    Quarantine file (default: .smart-quarantine.json in the folder of --input)
+  --exclude-known-failures    Leave known failures out of max failures, min pass rate, new failures and new clusters
+  --known-failures <path>     Known-failures file for --exclude-known-failures (default: the known clusters saved in --input)
   -h, --help                  Show this help message
 
 Examples:
@@ -132,6 +137,12 @@ function parseArgs(argv: string[]): GateOptions {
       case '--quarantine-file':
         options.quarantinePath = path.resolve(process.cwd(), value(arg, ++i));
         break;
+      case '--exclude-known-failures':
+        options.excludeKnownFailures = true;
+        break;
+      case '--known-failures':
+        options.knownFailuresPath = path.resolve(process.cwd(), value(arg, ++i));
+        break;
       case '--min-coverage':
         options.minCoverage = number(arg, ++i);
         break;
@@ -169,6 +180,7 @@ function buildConfig(options: GateOptions): QualityGateConfig {
   if (options.maxDurationRegression !== undefined) config.maxDurationRegression = options.maxDurationRegression;
   if (options.noNewFlaky !== undefined) config.noNewFlaky = options.noNewFlaky;
   if (options.noNewClusters !== undefined) config.noNewClusters = options.noNewClusters;
+  if (options.excludeKnownFailures !== undefined) config.excludeKnownFailures = options.excludeKnownFailures;
   if (options.noExpiredQuarantine !== undefined) config.noExpiredQuarantine = options.noExpiredQuarantine;
 
   return config;
@@ -221,6 +233,19 @@ function main(): void {
   } catch (err) {
     console.error(`Error: ${(err as Error).message}`);
     process.exit(1);
+  }
+
+  // As of the run, like the reporter's gate
+  if (options.knownFailuresPath && clusters) {
+    try {
+      const entries = readKnownFailures(options.knownFailuresPath);
+      if (!entries) throw new Error(`Known-failures file not found: ${options.knownFailuresPath}`);
+      const generatedAt = Date.parse(String((report.metadata as { generatedAt?: string } | undefined)?.generatedAt));
+      markKnownFailures(clusters, entries, Number.isNaN(generatedAt) ? Date.now() : generatedAt);
+    } catch (err) {
+      console.error(`Error: ${(err as Error).message}`);
+      process.exit(1);
+    }
   }
 
   const evaluator = new QualityGateEvaluator();

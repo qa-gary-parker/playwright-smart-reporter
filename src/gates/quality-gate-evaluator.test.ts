@@ -1071,4 +1071,86 @@ describe('QualityGateEvaluator', () => {
       });
     });
   });
+
+  describe('excludeKnownFailures', () => {
+    const failing = (testId: string, tags?: string[]) => createTestResult({ testId, tags, status: 'failed', outcome: 'unexpected' });
+    const passing = (testId: string) => createTestResult({ testId, outcome: 'expected' });
+    const known = { ticket: 'QA-1' };
+    const cluster = (testIds: string[], status: ClusterTracking['status'], isKnown: boolean) => ({ testIds, tracking: { status, runs: 1, since: '', trend: [1] }, ...(isKnown && { known }) });
+    const results = [failing('a'), failing('b'), failing('c'), passing('d')];
+    const config: QualityGateConfig = { maxFailures: 0, minPassRate: 100, noNewFailures: true, noNewClusters: true };
+    const comparison = createComparison({ changes: { ...createComparison().changes, newFailures: [failing('a'), failing('b')], newTests: [failing('c')] } });
+    const run = (gates: QualityGateConfig, clusters: ReturnType<typeof cluster>[] | undefined) => evaluator.evaluate(gates, results, comparison, undefined, clusters);
+
+    it('passes the four rules when every failure is in a known cluster', () => {
+      expect(run({ ...config, excludeKnownFailures: true }, [cluster(['a', 'b'], 'new', true), cluster(['c'], 'new', true)])).toEqual({
+        passed: true,
+        rules: [
+          { rule: 'maxFailures', passed: true, actual: '0 (3 known excluded)', threshold: '≤ 0' },
+          { rule: 'minPassRate', passed: true, actual: '100% (3 known excluded)', threshold: '≥ 100%' },
+          { rule: 'noNewFailures', passed: true, actual: '0 (3 known excluded)', threshold: '≤ 0' },
+          { rule: 'noNewClusters', passed: true, actual: '0 (2 known excluded)', threshold: '≤ 0' },
+        ],
+      });
+    });
+
+    it('fails on the failure that is not known', () => {
+      expect(run({ ...config, excludeKnownFailures: true }, [cluster(['a', 'b'], 'new', true), cluster(['c'], 'new', false)])).toEqual({
+        passed: false,
+        rules: [
+          { rule: 'maxFailures', passed: false, actual: '1 (2 known excluded)', threshold: '≤ 0' },
+          { rule: 'minPassRate', passed: false, actual: '50% (2 known excluded)', threshold: '≥ 100%' },
+          { rule: 'noNewFailures', passed: false, actual: '1 (2 known excluded)', threshold: '≤ 0' },
+          { rule: 'noNewClusters', passed: false, actual: '1 (1 known excluded)', threshold: '≤ 0' },
+        ],
+      });
+    });
+
+    it('counts known failures when the option is off or false', () => {
+      const clusters = [cluster(['a', 'b'], 'new', true), cluster(['c'], 'new', true)];
+      const today = evaluator.evaluate(config, results, comparison, undefined, clusters.map(({ testIds, tracking }) => ({ testIds, tracking })));
+      expect(today).toEqual({
+        passed: false,
+        rules: [
+          { rule: 'maxFailures', passed: false, actual: '3', threshold: '≤ 0' },
+          { rule: 'minPassRate', passed: false, actual: '25%', threshold: '≥ 100%' },
+          { rule: 'noNewFailures', passed: false, actual: '3', threshold: '≤ 0' },
+          { rule: 'noNewClusters', passed: false, actual: '2', threshold: '≤ 0' },
+        ],
+      });
+      expect(run(config, clusters)).toEqual(today);
+      expect(run({ ...config, excludeKnownFailures: false }, clusters)).toEqual(today);
+    });
+
+    it('leaves the other rules on all the tests', () => {
+      const flaky = createTestResult({ testId: 'f', outcome: 'flaky' });
+      const rules = evaluator.evaluate({ maxFlakyRate: 20, excludeKnownFailures: true }, [...results, flaky], undefined, undefined, [cluster(['a', 'b', 'c'], 'recurring', true)]).rules;
+      expect(rules).toEqual([{ rule: 'maxFlakyRate', passed: true, actual: '20%', threshold: '≤ 20%' }]);
+    });
+
+    it('excludes nothing with clustering off', () => {
+      expect(run({ maxFailures: 0, excludeKnownFailures: true }, undefined).rules).toEqual([{ rule: 'maxFailures', passed: false, actual: '3', threshold: '≤ 0' }]);
+    });
+
+    it('applies to a scoped rule, with the count of its own scope', () => {
+      const scoped = [failing('a', ['@critical']), failing('b'), passing('d')];
+      const rules = [{ scope: { tag: '@critical' }, maxFailures: 0 }];
+      expect(evaluator.evaluate({ rules, excludeKnownFailures: true }, scoped, undefined, undefined, [cluster(['a', 'b'], 'recurring', true)]).rules).toEqual([
+        { rule: 'maxFailures', passed: true, actual: '0 (1 known excluded)', threshold: '≤ 0', scope: 'tag @critical' },
+      ]);
+    });
+
+    it('still skips noNewClusters without cluster history', () => {
+      const untracked = { testIds: ['c'] };
+      expect(run({ noNewClusters: true, excludeKnownFailures: true }, [cluster(['a', 'b'], 'new', true), untracked as ReturnType<typeof cluster>]).rules).toEqual([
+        { rule: 'noNewClusters', passed: true, actual: 'N/A', threshold: '≤ 0', skipped: true, skipReason: 'no cluster history' },
+      ]);
+    });
+
+    it('is validated as a boolean, at the top level only', () => {
+      expect(() => validateQualityGates({ maxFailures: 0, excludeKnownFailures: true })).not.toThrow();
+      expect(() => validateQualityGates({ excludeKnownFailures: 'yes' } as unknown as QualityGateConfig)).toThrow('excludeKnownFailures must be true or false (got "yes").');
+      expect(() => validateQualityGates({ rules: [{ maxFailures: 0, excludeKnownFailures: true }] } as unknown as QualityGateConfig)).toThrow('unknown key "excludeKnownFailures" in quality gate rules[0]');
+    });
+  });
 });

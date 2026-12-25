@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { Count, MiniBar, Sparkline, StatusGlyph } from '../../components';
-import { clusterLabel, displayStatus, formatDate, formatDuration, formatPassRate, isFailing, outcomeCounts, plural, suiteHealth, type ReportData, type ReportTest } from '../data';
+import { clusterLabel, displayStatus, knownTitle, formatDate, formatDuration, formatPassRate, isFailing, outcomeCounts, plural, suiteHealth, type ReportData, type ReportTest } from '../data';
 import { formatRoute } from '../router';
 import { data, runTests, testsById } from '../store';
 import { Markdown } from './Markdown';
@@ -70,6 +70,7 @@ function Efficiency({ e }: { e: NonNullable<ReportData['efficiency']> }) {
 
 export function Insights() {
   const d = data.value;
+  const knownClusters = d.clusters.filter((c) => c.known).length;
   const s = d.summary;
   const trends = d.trends;
   const health = suiteHealth(s);
@@ -168,7 +169,7 @@ export function Insights() {
             <p class="panel__empty">No quality gate configured.</p>
           )}
         </Panel>
-        <Panel title="Failure clusters" meta={d.clusters.length ? plural(d.clusters.length, 'cluster') : undefined}>
+        <Panel title="Failure clusters" meta={d.clusters.length ? plural(d.clusters.length, 'cluster') + (knownClusters ? `, ${knownClusters} known` : '') : undefined}>
           {d.clusters.length ? (
             <ul class="lines">
               {d.clusters.map((c) => {
@@ -183,6 +184,7 @@ export function Insights() {
                         {label.text}
                       </span>
                     )}
+                    {c.known && <span class="signal" title={knownTitle(c.known)}>Known</span>}
                     {c.tracking && <Sparkline label={`Tests in this cluster per run: ${c.tracking.trend.join(', ')}`} values={c.tracking.trend} width={48} height={16} />}
                     <span class="lines__value">
                       <Count status="failed" value={c.testIds.length} label="" />

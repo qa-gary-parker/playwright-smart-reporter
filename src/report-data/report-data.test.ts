@@ -37,6 +37,21 @@ describe('buildReportData', () => {
     expect(data.schemaVersion).toBe(4);
   });
 
+  it('marks the tests and the cluster of a known failure, and nothing else', () => {
+    const other = result({ testId: 'f2', status: 'failed', outcome: 'unexpected' });
+    const known = { ticket: 'QA-7', expiresAt: '2999-01-01' };
+    const data = buildReportData(input([FAILED, other], {
+      failureClusters: [{ id: 'c1', errorType: 'Timeout', count: 1, tests: [FAILED], known }, { id: 'c2', errorType: 'Other', count: 1, tests: [other] }],
+    }), 2_000);
+    const byId = Object.fromEntries(data.tests.map((t) => [t.testId, t]));
+    expect([byId.f1.signals, byId.f1.known, byId.f1.clusterId]).toEqual([['known'], known, 'c1']);
+    expect([byId.f2.signals, 'known' in byId.f2, byId.f2.clusterId]).toEqual([[], false, 'c2']);
+    expect(data.clusters).toEqual([
+      { id: 'c1', errorType: 'Timeout', testIds: ['f1'], aiSuggestion: undefined, known },
+      { id: 'c2', errorType: 'Other', testIds: ['f2'], aiSuggestion: undefined },
+    ]);
+  });
+
   it('derives signals, cluster ids, and comparison ids', () => {
     const regressed = result({ testId: 'r1', performanceTrend: '↑ 40% slower', performanceMetrics: { averageDuration: 100, currentDuration: 140, percentChange: 40, absoluteChange: 40, threshold: 0.2, isRegression: true, isImprovement: false, severity: 'medium' } });
     const notRunInBaseline = result({ testId: 'n1' });

@@ -12,9 +12,9 @@ const ROW = 32;
 const GROUP = 28;
 const OVERSCAN = 12;
 
-type Item = { kind: 'group'; key: string; label: string; count: number; mono: boolean; open: boolean } | { kind: 'test'; test: ReportTest; group: string };
+type Item = { kind: 'group'; key: string; label: string; count: number; mono: boolean; open: boolean; meta?: string } | { kind: 'test'; test: ReportTest; group: string };
 
-const ROW_SIGNALS: Signal[] = ['new-failure', 'regression', 'flaky', 'quarantined', 'slow'];
+const ROW_SIGNALS: Signal[] = ['known', 'new-failure', 'regression', 'flaky', 'quarantined', 'slow'];
 
 export interface QueueModel {
   queue: QueueId;
@@ -34,7 +34,8 @@ export function useQueueModel(queue: QueueId, q: string, group: GroupBy | undefi
     const seen = new Set<string>();
     for (const g of groupTests(tests, by, data.value)) {
       const open = !closed.has(g.key);
-      if (by !== 'none') items.push({ kind: 'group', key: g.key, label: g.label, count: g.tests.length, mono: g.mono, open });
+      const known = by === 'cluster' ? data.value.clusters.find((c) => c.id === g.key)?.known : undefined;
+      if (by !== 'none') items.push({ kind: 'group', key: g.key, label: g.label, count: g.tests.length, mono: g.mono, open, meta: known && ['Known', known.ticket].filter(Boolean).join(' · ') });
       if (open || by === 'none') {
         for (const t of g.tests) {
           items.push({ kind: 'test', test: t, group: g.key });
@@ -151,7 +152,7 @@ function TestTree({ model, selected, onSelect, label }: { model: QueueModel; sel
           return (
             <div class="vlist__item" style={{ transform: `translateY(${offsets[i]}px)` }} key={it.kind === 'group' ? `g:${it.key}` : `t:${it.group}:${it.test.testId}`}>
               {it.kind === 'group' ? (
-                <GroupHeader label={it.label} count={it.count} mono={it.mono} expanded={it.open} onToggle={() => toggle(it.key)} />
+                <GroupHeader label={it.label} count={it.count} mono={it.mono} meta={it.meta} expanded={it.open} onToggle={() => toggle(it.key)} />
               ) : (
                 <ListRow
                   status={displayStatus(it.test)}

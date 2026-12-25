@@ -100,10 +100,10 @@ export function buildReportData(input: ReportInput, now: number = Date.now()): R
   ) as Record<ComparisonKey, string[]>;
   const sets = Object.fromEntries(COMPARISON_KEYS.map((k) => [k, new Set(changes[k])])) as Record<ComparisonKey, Set<string>>;
 
-  const clusterOf = new Map<string, string>();
+  const clusterOf = new Map<string, FailureCluster>();
   const clusters = (input.failureClusters ?? []).map((c) => {
-    for (const t of c.tests) clusterOf.set(t.testId, c.id);
-    return { id: c.id, errorType: c.errorType, testIds: c.tests.map((t) => t.testId), aiSuggestion: c.aiSuggestion, tracking: c.tracking };
+    for (const t of c.tests) clusterOf.set(t.testId, c);
+    return { id: c.id, errorType: c.errorType, testIds: c.tests.map((t) => t.testId), aiSuggestion: c.aiSuggestion, tracking: c.tracking, ...(c.known && { known: c.known }) };
   });
 
   const forecast = forecastRun(results, options.forecast);
@@ -116,11 +116,13 @@ export function buildReportData(input: ReportInput, now: number = Date.now()): R
     if (sets.regressions.has(r.testId) || r.performanceMetrics?.isRegression) signals.push('regression');
     if (isFlakyTest(r)) signals.push('flaky');
     if (input.quarantinedTestIds?.has(r.testId)) signals.push('quarantined');
+    const cluster = clusterOf.get(r.testId);
+    if (cluster?.known) signals.push('known');
     if (r.performanceTrend?.startsWith('↑')) signals.push('slow');
     if (sets.fixedTests.has(r.testId)) signals.push('fixed');
     if (sets.newTests.has(r.testId) || r.flakinessIndicator?.includes('New')) signals.push('new');
     const testForecast = forecast?.forecasts[r.testId];
-    return { ...rest, clusterId: clusterOf.get(r.testId), signals, ...(testForecast && { forecast: testForecast }) };
+    return { ...rest, clusterId: cluster?.id, ...(cluster?.known && { known: cluster.known }), signals, ...(testForecast && { forecast: testForecast }) };
   });
 
   const summary = summarize(results, now - input.startTime);
