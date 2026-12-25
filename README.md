@@ -1628,7 +1628,7 @@ jobs:
           name: smart-report
           path: smart-report.html
 
-      - uses: qa-gary-parker/playwright-smart-reporter@v4.0.3
+      - uses: qa-gary-parker/playwright-smart-reporter@v4.1.0
         if: always()
         with:
           data: smart-report-data.json
@@ -1665,7 +1665,7 @@ The `github` command can open one GitHub issue for each New failure cluster (see
       issues: write
     steps:
       # ...
-      - uses: qa-gary-parker/playwright-smart-reporter@v4.0.3
+      - uses: qa-gary-parker/playwright-smart-reporter@v4.1.0
         if: always() && github.ref == 'refs/heads/main'
         with:
           data: smart-report-data.json
