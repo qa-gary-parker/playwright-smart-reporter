@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { categorizeFailure, FailureClusterer, fingerprintFailure } from './failure-clusterer';
 import type { TestResultData } from '../types';
 
-// Playwright 1.66 error texts, without the code frames.
+// Playwright error texts (templates in playwright/lib: timeoutManager, toMatchSnapshot, matcherHint), without the code frames.
 const CASES: Array<[string, string]> = [
   ['assertion', 'Error: expect(received).toBe(expected) // Object.is equality\n\nExpected: 2\nReceived: 1'],
   ['assertion', 'Error: expect(locator).toHaveText(expected) failed\n\nLocator:  locator(\'h1\')\nExpected: "Bye"\nReceived: "Hi"\nTimeout:  500ms\n\nCall log:\n  - waiting for locator(\'h1\')'],
@@ -23,6 +23,26 @@ const CASES: Array<[string, string]> = [
   ['test-code', "TypeError: Cannot read properties of undefined (reading 'x')"],
   ['infrastructure', 'Error: page.click: Target page, context or browser has been closed'],
   ['infrastructure', "Error: browserType.launch: Executable doesn't exist at /ms-playwright/chrome"],
+  ['timeout', '"beforeAll" hook timeout of 30000ms exceeded.'],
+  ['timeout', '"afterAll" hook timeout of 30000ms exceeded.'],
+  ['timeout', 'Fixture "db" timeout of 5000ms exceeded during setup.'],
+  ['timeout', 'Tearing down "context" exceeded the test timeout of 30000ms.'],
+  ['timeout', 'Worker teardown timeout of 30000ms exceeded.'],
+  ['timeout', 'Worker teardown timeout of 30000ms exceeded while tearing down "db".'],
+  ['timeout', '"skip" modifier timeout of 30000ms exceeded.'],
+  ['assertion', 'Error: user is logged in\n\nexpect(received).toBeTruthy()\n\nReceived: false'],
+  ['assertion', 'Error: token is cleared\n\nexpect(received).toBeNull()\n\nReceived: "abc"'],
+  ['snapshot', 'Error: header matches\n\nexpect(page).toHaveScreenshot(expected) failed\n\n  12 pixels are different.'],
+  ['snapshot', 'Error: totals match\n\nexpect(string).toMatchSnapshot(expected) failed'],
+  ['snapshot', "Error: A snapshot doesn't exist at /repo/a.spec.ts-snapshots/a-linux.txt, writing actual."],
+  ['snapshot', "Error: A snapshot doesn't exist at /repo/a.spec.ts-snapshots/home-linux.png."],
+  ['snapshot', "Error: header matches\n\nA snapshot doesn't exist at /repo/a.spec.ts-snapshots/a-linux.png, writing actual."],
+  ['snapshot', 'Error: Screenshot comparison failed:\n\n  Expected result should be different from the actual one.'],
+  ['other', 'Error: the session timeout of 30ms is not configured'],
+  ['other', 'Error: the fixture timeout setting is invalid'],
+  ['other', 'Error: price comparison failed'],
+  ['other', "Error: upload rejected: A snapshot doesn't exist at the server"],
+  ['other', 'Error: retry later\n\nsee the expect(received).toBeTruthy() call'],
   ['other', 'Error: payment declined'],
   ['other', ''],
 ];

@@ -86,6 +86,12 @@ export function fingerprintFailure(test: Pick<TestResultData, 'error' | 'errorLo
 }
 
 const SNAPSHOT = /\b(?:toHaveScreenshot|toMatchSnapshot|toMatchAriaSnapshot)\b/;
+// A missing baseline and a negated match name no matcher.
+const SNAPSHOT_MESSAGE = /^(?:Error: )?(?:A snapshot doesn't exist at|(?:Screenshot|Snapshot) comparison failed)/m;
+// A custom expect message pushes the matcher call below the first line.
+const EXPECT_LINE = /^(?:Error: )?expect(?:\.\w+)?\(.*/m;
+// Hook, fixture, teardown and modifier timeouts.
+const RUNNER_TIMEOUT = /(?:hook|modifier|Worker teardown) timeout of \d+ms|Fixture "[^"\n]*" timeout of \d+ms|exceeded the test timeout of \d+ms/;
 const INFRASTRUCTURE = /has been closed|browserType\.(?:launch|connect)|Executable doesn't exist|worker process exited|(?:Target|Page) crashed/;
 const NETWORK = /net::ERR_|NS_ERROR_|ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|fetch failed|socket hang up/;
 const NAVIGATION = /\b(?:page|frame)\.(?:goto|reload|goBack|goForward|waitForURL|waitForNavigation)\b/;
@@ -94,17 +100,18 @@ export function categorizeFailure(error: string): FailureCategory {
   const message = parseError(stripAnsiCodes(error)).message;
   const head = message.split(CALL_LOG)[0];
   const firstLine = head.trim().split(/\r?\n/)[0];
-  if (SNAPSHOT.test(firstLine)) return 'snapshot';
+  const expectLine = EXPECT_LINE.exec(head)?.[0] ?? '';
+  if (SNAPSHOT.test(firstLine) || SNAPSHOT.test(expectLine) || SNAPSHOT_MESSAGE.test(head)) return 'snapshot';
   if (head.includes('strict mode violation')) return 'locator';
   // An assertion comes before the text rules: its received value can hold any of them.
-  if (MATCHER.test(firstLine) || (/^Expected\b/m.test(head) && /^Received\b/m.test(head))) {
+  if (MATCHER.test(firstLine) || MATCHER.test(expectLine) || (/^Expected\b/m.test(head) && /^Received\b/m.test(head))) {
     return head.includes('element(s) not found') ? 'locator' : 'assertion';
   }
   if (INFRASTRUCTURE.test(head)) return 'infrastructure';
   if (NETWORK.test(head)) return 'network';
   if (NAVIGATION.test(firstLine)) return 'navigation';
   if (/waiting for (?:locator\(|getBy|frameLocator\(|selector)/.test(message)) return 'locator';
-  if (/Test timeout of|Timeout \d+ms exceeded|TimeoutError/.test(head)) return 'timeout';
+  if (/Test timeout of|Timeout \d+ms exceeded|TimeoutError/.test(head) || RUNNER_TIMEOUT.test(head)) return 'timeout';
   if (/^(?:TypeError|ReferenceError|SyntaxError|RangeError)\b/.test(firstLine)) return 'test-code';
   return 'other';
 }
