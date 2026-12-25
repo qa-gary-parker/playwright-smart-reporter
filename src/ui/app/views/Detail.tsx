@@ -13,6 +13,7 @@ import {
   Sparkline,
   StatusGlyph,
   statusLabel,
+  Tabs,
   type TestStatus,
 } from '../../components';
 import { commitsLabel, displayStatus, fileHref, formatDate, formatDuration, isFailing, location, plural, titlePath, type ReportTest } from '../data';
@@ -24,7 +25,7 @@ import { Lightbox, type MediaItem } from './Lightbox';
 import { Violations } from './Accessibility';
 import { Markdown } from './Markdown';
 import { CausalTimeline } from './Timeline';
-import type { CommitRange } from '../../../types';
+import type { CommitRange, SnapshotAttachment } from '../../../types';
 
 const SIGNAL_LABEL: Record<string, string> = {
   'new-failure': 'New failure',
@@ -128,6 +129,7 @@ function Attempts({ t }: { t: ReportTest }) {
             {a.error && <span class="attempts__error mono">{a.error.split('\n')[0]}</span>}
             {a.attachments && (
               <div class="attempts__evidence" role="group" aria-label={`Attempt ${a.retry + 1} attachments`}>
+                {a.attachments.snapshots?.map((s) => <Snapshot s={s} />)}
                 <Attachments att={a.attachments} />
               </div>
             )}
@@ -314,6 +316,40 @@ function Attachments({ att }: { att?: Partial<NonNullable<ReportTest['attachment
   );
 }
 
+const SNAPSHOT_VIEWS = [
+  { id: 'diff', label: 'Diff', roles: ['diff'] },
+  { id: 'actual', label: 'Actual', roles: ['actual'] },
+  { id: 'expected', label: 'Expected', roles: ['expected'] },
+  { id: 'side', label: 'Side by side', roles: ['expected', 'actual'] },
+] as const;
+
+function Snapshot({ s }: { s: SnapshotAttachment }) {
+  const views = SNAPSHOT_VIEWS.filter((v) => v.roles.every((role) => s[role]));
+  const [view, setView] = useState<string>('diff');
+  const [index, setIndex] = useState<number | null>(null);
+  // The chosen view stays when another test opens; its snapshot may not have that image.
+  const current = views.find((v) => v.id === view) ?? views[0];
+  if (!current) return null;
+  const media: MediaItem[] = current.roles.map((role) => ({ kind: 'image', src: fileHref(s[role]!), caption: `${s.name}, ${role}` }));
+  return (
+    <figure class="snapshot" aria-label={s.name}>
+      <figcaption class="snapshot__head">
+        <span class="mono">{s.name}</span>
+        {views.length > 1 && <Tabs label={`${s.name} view`} value={current.id} onChange={setView} tabs={views.map((v) => ({ id: v.id, label: v.label }))} />}
+      </figcaption>
+      <div class="snapshot__images">
+        {media.map((m, i) => (
+          <button type="button" class="snapshot__image" onClick={() => setIndex(i)} aria-label={`Open ${m.caption}`}>
+            <img src={m.src} alt="" loading="lazy" />
+            {media.length > 1 && <span>{current.roles[i]}</span>}
+          </button>
+        ))}
+      </div>
+      <Lightbox items={media} index={index} onIndex={setIndex} onClose={() => setIndex(null)} />
+    </figure>
+  );
+}
+
 function attachmentCount(t: ReportTest): number {
   const a = t.attachments;
   return a ? a.screenshots.length + a.videos.length + a.traces.length + a.custom.length : 0;
@@ -482,6 +518,13 @@ export function Detail({ t, onBack, onStep }: { t: ReportTest; onBack?: () => vo
               </li>
             ))}
           </ul>
+        </S>
+      )}
+      {!!t.attachments?.snapshots?.length && (
+        <S title="Snapshots" meta={plural(t.attachments.snapshots.length, 'snapshot')}>
+          {t.attachments.snapshots.map((s) => (
+            <Snapshot s={s} />
+          ))}
         </S>
       )}
       {attachmentCount(t) > 0 && (

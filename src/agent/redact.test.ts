@@ -179,6 +179,7 @@ describe('redactTestResult', () => {
     errorSnippet: `> 3 | expect(token).toBe('${s}')`,
     aiPrompt: `# Stdout\n\nlogged ${s}`,
     steps: [{ title: `Fill "${s}" #password`, duration: 1, category: 'pw:api' }],
+    attachments: { screenshots: [], snapshots: [{ name: `${s}.png`, actual: 'shot-1.png' }], videos: [], traces: [], custom: [] },
     timeline: {
       duration: 5,
       lanes: {
@@ -197,7 +198,7 @@ describe('redactTestResult', () => {
     },
   });
 
-  it('redacts the error, snippet, AI prompt, step titles, metadata, timeline text and network URLs, and leaves the test id and title exact', () => {
+  it('redacts the error, snippet, AI prompt, step titles, snapshot names, metadata, timeline text and network URLs, and leaves the test id and title exact', () => {
     const actual = result(secret);
     redactTestResult(actual, createRedactor({ MY_API_TOKEN: secret }).string);
 

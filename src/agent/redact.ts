@@ -105,6 +105,7 @@ export function redactTestResult(r: TestResultData, redact: (text: string) => st
   if (r.errorSnippet) r.errorSnippet = redact(r.errorSnippet);
   if (r.aiPrompt) r.aiPrompt = redact(r.aiPrompt);
   for (const step of r.steps) step.title = redact(step.title);
+  for (const snapshot of r.attachments?.snapshots ?? []) snapshot.name = redact(snapshot.name);
   if (r.metadata) {
     r.metadata = Object.fromEntries(Object.entries(r.metadata).map(([key, value]) => [key, typeof value === 'string' ? redact(value) : value]));
   }

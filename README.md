@@ -96,7 +96,8 @@ The detail pane is in triage order. Sections that have no data are left out.
 | Steps | Each step with a duration bar. The failing step is marked. On a passed test, a `test.step` that took more than `performanceThreshold` (20%) and 100 ms longer than its median in at least 4 passing runs shows the change, for example `3.1× slower`. The step durations come from history (`stepDurations`, kept while `enableCausalTimeline` is on). |
 | Network | Requests from the trace: method, status, path, duration. Failed requests are marked. |
 | Console | Console messages from the trace of the failed attempt |
-| Attachments | Screenshots and videos (open in a lightbox), traces (Open or Download), custom attachments (download) |
+| Snapshots | One entry for each image that a failed `toHaveScreenshot` or `toMatchSnapshot` compared. **Diff**, **Actual**, **Expected** and **Side by side** select the image to show. Click an image to open it in the lightbox. A snapshot with no baseline shows only the actual image. For a flaky test, the snapshots of each earlier attempt are with that attempt. |
+| Attachments | Screenshots and videos (open in a lightbox), traces (Open or Download), custom attachments (download). Snapshot images are under Snapshots, not here. |
 | History | Outcome strip for recent runs, pass count, median duration of passing runs, flakiness with its 95% interval and run count (or "insufficient history" below 5 runs), grade, duration sparkline |
 | Accessibility | axe-core violations for this test |
 | Annotations | Each annotation's type and description |
@@ -206,7 +207,7 @@ Insights is the landing view and holds the run metrics:
 ![Gallery](https://raw.githubusercontent.com/qa-gary-parker/playwright-smart-reporter/master/images/v3-gallery-dark.png)
 *Gallery: screenshots, videos, and traces from the run*
 
-Tabs filter by All, Screenshots, Videos, and Traces, with counts. Screenshots and videos open in a lightbox. Traces open in the trace viewer.
+Tabs filter by All, Screenshots, Videos, and Traces, with counts. A failed image snapshot is one screenshot tile that shows its diff image. Screenshots and videos open in a lightbox. Traces open in the trace viewer.
 
 ### Matrix
 
@@ -638,6 +639,7 @@ The bundle has `format: "playwright-smart-reporter/failures"` and `schemaVersion
 | `failingStep` | The innermost failed step, from the failure timeline |
 | `attempts` | Status, duration and error message of every retry |
 | `divergence` | With more than one attempt, one line on the step where each attempt failed, for example `Every attempt failed at step 'checkout › pay'`. Absent when no attempt has a failed step. |
+| `snapshots` | For each image snapshot that failed, its `name` and the `images` the run has (`expected`, `actual`, `diff`). No image data. Absent when the test has none. |
 | `network` | Total request count and every failed request (status ≥ 400 or no response) |
 | `console` | Console errors and warnings, from the failure timeline |
 | `anomaly` | The suspected first anomaly, from the failure timeline |
@@ -1780,7 +1782,7 @@ When enabled, the reporter writes three companion files next to the HTML report:
 - `<name>.js`, the app, loaded with `<script src>`
 - `<name>-data.js`, the report data, loaded with `<script src>`
 
-The HTML has no inline `<script>` or `<style>`. The bundled fonts are left out, because CSP `font-src` rules block data-URI fonts; the report uses the system font stack. Screenshots are saved as files instead of being embedded, and traces are not embedded.
+The HTML has no inline `<script>` or `<style>`. The bundled fonts are left out, because CSP `font-src` rules block data-URI fonts; the report uses the system font stack. Screenshots and snapshot images are saved as files instead of being embedded, and traces are not embedded.
 
 The UI tests render a cspSafe report under this policy and check that the app causes no violations:
 

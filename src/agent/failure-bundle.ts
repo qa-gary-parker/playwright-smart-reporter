@@ -105,6 +105,8 @@ export interface AgentFailure {
   failingStep?: { title: string; category: string; start: number; end: number };
   attempts: AgentAttempt[];
   divergence?: string;
+  // Failed image assertions: the snapshot name and which images the report has. No image data.
+  snapshots?: Array<{ name: string; images: Array<'expected' | 'actual' | 'diff'> }>;
   network?: { totalRequests: number; failed: AgentNetworkEntry[] };
   console?: AgentConsoleEntry[];
   anomaly?: TimelineData['firstAnomaly'];
@@ -245,6 +247,9 @@ function toFailure(t: SourceTest, rootDir: string): AgentFailure {
       ...(a.error && { error: parseError(a.error).message }),
     })),
     ...(divergence && { divergence }),
+    ...(t.attachments?.snapshots?.length && {
+      snapshots: t.attachments.snapshots.map((s) => ({ name: s.name, images: (['expected', 'actual', 'diff'] as const).filter((role) => s[role]) })),
+    }),
     ...(t.networkLogs && {
       network: { totalRequests: t.networkLogs.totalRequests, failed: entries.filter((e) => e.status >= 400 || e.status <= 0) },
     }),
@@ -402,6 +407,7 @@ export function formatFailureText(f: AgentFailure): string {
   if (f.console && f.console.length > 0) out.push('  Console:', ...f.console.map((c) => `    ${c.level} at ${c.at}ms: ${c.text}`));
   if (f.attempts.length > 1) out.push(`  Attempts: ${f.attempts.map((a) => `${a.status} in ${a.duration}ms`).join(', ')}`);
   if (f.divergence) out.push(`    ${f.divergence}`);
+  if (f.snapshots?.length) out.push(`  Snapshots: ${f.snapshots.map((s) => `${s.name} (${s.images.join(', ')})`).join(', ')}`);
   const signals = f.history.signals.length > 0 ? ` · signals: ${f.history.signals.join(', ')}` : '';
   out.push(f.history.recent.length > 0 ? `  History (last ${f.history.recent.length} runs): ${f.history.recent.join(', ')}${signals}` : `  History: no earlier runs${signals}`);
   return out.join('\n');

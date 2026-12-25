@@ -1,10 +1,16 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import type { TestResult } from '@playwright/test/reporter';
-import type { AttachmentData, CustomAttachment } from '../types';
+import type { AttachmentData, CustomAttachment, SnapshotAttachment } from '../types';
 import { COVERAGE_ATTACHMENT_NAME } from '../coverage/payload';
 import { A11Y_ATTACHMENT_NAME } from './a11y-collector';
 import { METADATA_ATTACHMENT_NAME } from './metadata-collector';
+
+const SNAPSHOT_ROLES = ['expected', 'actual', 'diff'] as const;
+type SnapshotRole = (typeof SNAPSHOT_ROLES)[number];
+// Playwright names the images of a failed image assertion <name>-expected.png, <name>-actual.png and <name>-diff.png.
+// The extension is required: an image a test attaches as "visual-diff" stays a screenshot.
+const SNAPSHOT_IMAGE = /^(.+)-(expected|actual|diff)(\.[^./\\]+)$/;
 
 export interface AttachmentCollectorOptions {
   cspSafe?: boolean;           // If true, save screenshots as files instead of base64
@@ -76,33 +82,28 @@ export class AttachmentCollector {
     const screenshots = result.attachments.filter(
       a => (a.name === 'screenshot' || a.contentType.startsWith('image/'))
     );
+    const snapshots: SnapshotAttachment[] = [];
+    const latest = new Map<string, SnapshotAttachment>();
 
     for (const screenshot of screenshots) {
-      if (screenshot.body) {
-        if (this.options.cspSafe && !inline) {
-          // Save to file instead of base64
-          const relativePath = this.saveScreenshotToFile(screenshot.body, screenshot.contentType);
-          attachments.screenshots.push(relativePath);
-        } else {
-          const dataUri = `data:${screenshot.contentType};base64,${screenshot.body.toString('base64')}`;
-          attachments.screenshots.push(dataUri);
-        }
-      } else if (screenshot.path) {
-        try {
-          const imgBuffer = fs.readFileSync(screenshot.path);
-          if (this.options.cspSafe && !inline) {
-            // Save to file instead of base64
-            const relativePath = this.saveScreenshotToFile(imgBuffer, screenshot.contentType);
-            attachments.screenshots.push(relativePath);
-          } else {
-            const dataUri = `data:${screenshot.contentType};base64,${imgBuffer.toString('base64')}`;
-            attachments.screenshots.push(dataUri);
-          }
-        } catch (err) {
-          console.warn(`Failed to read screenshot: ${screenshot.path}`, err);
-        }
+      const src = this.imageSrc(screenshot, inline);
+      if (!src) continue;
+      const [, base, role, ext] = (SNAPSHOT_IMAGE.exec(screenshot.name) ?? []) as [string?, string?, SnapshotRole?, string?];
+      if (!role) {
+        attachments.screenshots.push(src);
+        continue;
       }
+      const name = `${base}${ext}`;
+      let entry = latest.get(name);
+      // A role seen twice means the same snapshot name failed again
+      if (!entry || entry[role]) {
+        entry = { name };
+        latest.set(name, entry);
+        snapshots.push(entry);
+      }
+      entry[role] = src;
     }
+    if (snapshots.length > 0) attachments.snapshots = snapshots;
 
     // Collect videos
     const videos = result.attachments.filter(
@@ -150,15 +151,38 @@ export class AttachmentCollector {
     return attachments;
   }
 
+  // Data URI, or the name of the file written with cspSafe
+  private imageSrc(image: TestResult['attachments'][number], inline: boolean): string | undefined {
+    let body = image.body;
+    if (!body && image.path) {
+      try {
+        body = fs.readFileSync(image.path);
+      } catch (err) {
+        console.warn(`Failed to read screenshot: ${image.path}`, err);
+      }
+    }
+    if (!body) return undefined;
+    if (this.options.cspSafe && !inline) return this.saveScreenshotToFile(body, image.contentType);
+    return `data:${image.contentType};base64,${body.toString('base64')}`;
+  }
+
   /**
-   * With cspSafe, write screenshots collected with `inline` to files, in place
+   * With cspSafe, write screenshots and snapshot images collected with `inline` to files, in place
    * @param screenshots - Screenshot list from collectAttachments
+   * @param snapshots - Snapshot list from collectAttachments
    */
-  saveInlineScreenshots(screenshots: string[]): void {
+  saveInlineScreenshots(screenshots: string[], snapshots: SnapshotAttachment[] = []): void {
     if (!this.options.cspSafe) return;
-    for (let i = 0; i < screenshots.length; i++) {
-      const dataUri = /^data:([^;,]+);base64,(.*)$/.exec(screenshots[i]);
-      if (dataUri) screenshots[i] = this.saveScreenshotToFile(Buffer.from(dataUri[2], 'base64'), dataUri[1]);
+    const save = (src: string): string => {
+      const dataUri = /^data:([^;,]+);base64,(.*)$/.exec(src);
+      return dataUri ? this.saveScreenshotToFile(Buffer.from(dataUri[2], 'base64'), dataUri[1]) : src;
+    };
+    for (let i = 0; i < screenshots.length; i++) screenshots[i] = save(screenshots[i]);
+    for (const snapshot of snapshots) {
+      for (const role of SNAPSHOT_ROLES) {
+        const src = snapshot[role];
+        if (src) snapshot[role] = save(src);
+      }
     }
   }
 
@@ -192,6 +216,7 @@ export class AttachmentCollector {
    */
   hasAttachments(attachments: AttachmentData): boolean {
     return attachments.screenshots.length > 0 ||
+           (attachments.snapshots?.length ?? 0) > 0 ||
            attachments.videos.length > 0 ||
            attachments.traces.length > 0 ||
            attachments.custom.length > 0;

@@ -359,7 +359,7 @@ export interface AttemptData {
   parallelIndex?: number;
   startTime?: number;  // epoch ms
   // Set on attempts before the final one of a flaky test; the final attempt's evidence is on the test itself.
-  attachments?: Pick<AttachmentData, 'screenshots' | 'videos' | 'traces'>;
+  attachments?: Pick<AttachmentData, 'screenshots' | 'snapshots' | 'videos' | 'traces'>;
   tracePath?: string;
 }
 
@@ -511,9 +511,18 @@ export interface StabilityScore {
 // NEW: Enhanced Attachments
 export interface AttachmentData {
   screenshots: string[];      // Base64 data URIs or file paths
+  snapshots?: SnapshotAttachment[];  // Failed image assertions; their images are not in screenshots
   videos: string[];           // File paths
   traces: string[];           // Trace file paths
   custom: CustomAttachment[]; // Issue #15: Support custom attachments
+}
+
+// The images of one failed toHaveScreenshot or toMatchSnapshot, as base64 data URIs or file paths
+export interface SnapshotAttachment {
+  name: string;               // The snapshot name, e.g. home.png
+  expected?: string;
+  actual?: string;
+  diff?: string;
 }
 
 // Issue #15: Custom attachment from testInfo.attach()

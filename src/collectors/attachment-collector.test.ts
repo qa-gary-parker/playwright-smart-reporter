@@ -314,6 +314,106 @@ describe('AttachmentCollector', () => {
     });
   });
 
+  describe('image snapshots', () => {
+    const img = (name: string, text: string, contentType = 'image/png') => ({ name, contentType, body: Buffer.from(text) });
+    const uri = (text: string) => `data:image/png;base64,${Buffer.from(text).toString('base64')}`;
+
+    it('groups the expected, actual and diff images by snapshot name and leaves them out of the screenshots', () => {
+      const result = makeTestResult([
+        img('home-expected.png', 'home-e'),
+        img('home-actual.png', 'home-a'),
+        img('home-diff.png', 'home-d'),
+        img('cards/visa-expected.png', 'visa-e'),
+        img('cards/visa-actual.png', 'visa-a'),
+        img('screenshot', 'failure'),
+      ]);
+
+      const attachments = new AttachmentCollector().collectAttachments(result);
+
+      expect(attachments.snapshots).toEqual([
+        { name: 'home.png', expected: uri('home-e'), actual: uri('home-a'), diff: uri('home-d') },
+        { name: 'cards/visa.png', expected: uri('visa-e'), actual: uri('visa-a') },
+      ]);
+      expect(attachments.screenshots).toEqual([uri('failure')]);
+    });
+
+    it('gives an entry with the actual image only when the baseline cannot be read', () => {
+      mockFs.readFileSync.mockImplementation(() => {
+        throw new Error('ENOENT');
+      });
+      vi.spyOn(console, 'warn').mockImplementation(() => {});
+      const result = makeTestResult([
+        { name: 'home-expected.png', contentType: 'image/png', path: '/repo/home.png' },
+        img('home-actual.png', 'home-a'),
+      ]);
+
+      const attachments = new AttachmentCollector().collectAttachments(result);
+
+      expect(attachments.snapshots).toEqual([{ name: 'home.png', actual: uri('home-a') }]);
+      expect(attachments.screenshots).toEqual([]);
+    });
+
+    it('starts a new entry when the same snapshot name fails again in one attempt', () => {
+      const result = makeTestResult([
+        img('home-expected.png', 'e1'),
+        img('home-actual.png', 'a1'),
+        img('home-expected.png', 'e2'),
+        img('home-actual.png', 'a2'),
+        img('home-diff.png', 'd2'),
+      ]);
+
+      expect(new AttachmentCollector().collectAttachments(result).snapshots).toEqual([
+        { name: 'home.png', expected: uri('e1'), actual: uri('a1') },
+        { name: 'home.png', expected: uri('e2'), actual: uri('a2'), diff: uri('d2') },
+      ]);
+    });
+
+    it('leaves text snapshots in the custom attachments and adds no snapshots field without an image snapshot', () => {
+      const result = makeTestResult([
+        img('api-expected.txt', 'old', 'text/plain'),
+        img('api-actual.txt', 'new', 'text/plain'),
+        img('screenshot', 'failure'),
+      ]);
+
+      const attachments = new AttachmentCollector().collectAttachments(result);
+
+      expect(attachments.custom.map((c) => c.name)).toEqual(['api-expected.txt', 'api-actual.txt']);
+      expect(attachments).not.toHaveProperty('snapshots');
+    });
+
+    it('with cspSafe, writes the three images to files and the entry holds their names', () => {
+      mockFs.existsSync.mockReturnValue(true);
+      mockFs.writeFileSync.mockImplementation(() => {});
+      const result = makeTestResult([img('home-expected.png', 'home-e'), img('home-actual.png', 'home-a'), img('home-diff.png', 'home-d')]);
+
+      const attachments = new AttachmentCollector({ cspSafe: true, outputDir: '/output' }).collectAttachments(result);
+
+      expect(attachments.snapshots).toEqual([{ name: 'home.png', expected: 'screenshot-1.png', actual: 'screenshot-2.png', diff: 'screenshot-3.png' }]);
+      expect(mockFs.writeFileSync.mock.calls).toEqual([
+        ['/output/screenshot-1.png', Buffer.from('home-e')],
+        ['/output/screenshot-2.png', Buffer.from('home-a')],
+        ['/output/screenshot-3.png', Buffer.from('home-d')],
+      ]);
+    });
+
+    it('with cspSafe, saveInlineScreenshots writes the snapshot images kept in memory for a retry', () => {
+      mockFs.existsSync.mockReturnValue(true);
+      mockFs.writeFileSync.mockImplementation(() => {});
+      const collector = new AttachmentCollector({ cspSafe: true, outputDir: '/output' });
+      const attachments = collector.collectAttachments(makeTestResult([img('home-expected.png', 'home-e'), img('home-actual.png', 'home-a')]), true);
+      expect(attachments.snapshots).toEqual([{ name: 'home.png', expected: uri('home-e'), actual: uri('home-a') }]);
+      expect(mockFs.writeFileSync).not.toHaveBeenCalled();
+
+      collector.saveInlineScreenshots(attachments.screenshots, attachments.snapshots);
+
+      expect(attachments.snapshots).toEqual([{ name: 'home.png', expected: 'screenshot-1.png', actual: 'screenshot-2.png' }]);
+      expect(mockFs.writeFileSync.mock.calls).toEqual([
+        ['/output/screenshot-1.png', Buffer.from('home-e')],
+        ['/output/screenshot-2.png', Buffer.from('home-a')],
+      ]);
+    });
+  });
+
   describe('utility methods', () => {
     it('getFirstScreenshot returns first screenshot', () => {
       const collector = new AttachmentCollector();
