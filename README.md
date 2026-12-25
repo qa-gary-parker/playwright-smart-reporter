@@ -644,6 +644,14 @@ The bundle has `format: "playwright-smart-reporter/failures"` and `schemaVersion
 | `history` | Pass, fail and skip counts, the last 10 results, signals, flakiness score, stability grade |
 | `trace` | The full step, network and console lanes (served by `get_trace_context`) |
 
+The bundle also describes the run. These fields are optional, and a bundle from 4.1 or older does not have them:
+
+| Field | Content |
+|---|---|
+| `summary` | `total`, `passed`, `failed`, `skipped`, `flaky`, `passRate` and `duration`. `gate` is the quality gate result. `baseline` has the baseline run and the ids of the `newFailures` and the `fixedTests`. `gate` and `baseline` are absent when the run has no gates or no baseline. |
+| `clusters` | One entry for each failure cluster: `id`, `label`, `testIds`, and `tracking` (new, recurring or regressed) |
+| `flaky` | One entry for each test that passed on a retry: `id`, `title`, `location` (`file:line`), `project`, `attempts`, `divergence`, `history` |
+
 #### Redaction
 
 The bundle is made to be sent to a third-party model, so the reporter redacts it before it writes the file:
@@ -671,13 +679,18 @@ npx playwright-smart-reporter failures --json   # the full bundle, for piping in
 npx playwright-smart-reporter mcp --data ./smart-report-failures.json
 ```
 
-This command starts an MCP server on stdio with three tools:
+This command starts an MCP server on stdio with six tools:
 
 | Tool | Input | Returns |
 |---|---|---|
 | `list_failures` | none | Run info and one summary for each failure: id, title, `file:line`, project, status, first error line, anomaly |
 | `get_failure` | `id` | The whole failure entry except the `trace` lanes |
 | `get_trace_context` | `id` | `steps`, `network` and `console` for that failure |
+| `get_run_summary` | none | Run info and the `summary`: counts, pass rate, duration, quality gate result, new failures and fixed tests against the baseline |
+| `list_clusters` | none | The `clusters`: id, label, test ids, tracking |
+| `list_flaky_tests` | none | The `flaky` tests: id, title, `file:line`, attempts, divergence, history. When the input is the `exportJson` output, a test has only its last attempt and no history |
+
+The last three tools need a bundle from this version or later. For a bundle from 4.1 or older, each returns an error that tells the agent to run the tests again.
 
 The server reads the data file on every tool call. An agent that fixes a test and runs the suite again gets the new failures, and you can register the server before the first test run. Until the file exists, each tool returns an error that tells the agent to run the tests.
 
