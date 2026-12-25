@@ -103,7 +103,7 @@ export function buildReportData(input: ReportInput, now: number = Date.now()): R
   const clusterOf = new Map<string, string>();
   const clusters = (input.failureClusters ?? []).map((c) => {
     for (const t of c.tests) clusterOf.set(t.testId, c.id);
-    return { id: c.id, errorType: c.errorType, testIds: c.tests.map((t) => t.testId), aiSuggestion: c.aiSuggestion, tracking: c.tracking };
+    return { id: c.id, errorType: c.errorType, category: c.category, testIds: c.tests.map((t) => t.testId), aiSuggestion: c.aiSuggestion, tracking: c.tracking };
   });
 
   const forecast = forecastRun(results, options.forecast);
@@ -120,7 +120,7 @@ export function buildReportData(input: ReportInput, now: number = Date.now()): R
     if (sets.fixedTests.has(r.testId)) signals.push('fixed');
     if (sets.newTests.has(r.testId) || r.flakinessIndicator?.includes('New')) signals.push('new');
     const testForecast = forecast?.forecasts[r.testId];
-    return { ...rest, clusterId: clusterOf.get(r.testId), signals, ...(testForecast && { forecast: testForecast }) };
+    return { ...rest, clusterId: clusterOf.get(r.testId), category: _cluster?.category, signals, ...(testForecast && { forecast: testForecast }) };
   });
 
   const summary = summarize(results, now - input.startTime);

@@ -1,5 +1,5 @@
 import * as crypto from 'crypto';
-import type { TestResultData, FailureCluster, ClusterTracking, ResolvedCluster, TestHistory, CIInfo, RunSummary } from '../types';
+import type { TestResultData, FailureCluster, ClusterTracking, ResolvedCluster, TestHistory, CIInfo, RunSummary, FailureCategory } from '../types';
 import { commitRange } from './commit-range';
 import { parseError, type StackFrame } from '../utils/error-stack';
 import { isPassedTest } from '../utils/flakiness';
@@ -83,6 +83,30 @@ export function fingerprintFailure(test: Pick<TestResultData, 'error' | 'errorLo
   const label = `${what}${locator ? ` on ${locator}` : ''}${at ? ` at ${at}` : ''}`;
   const id = crypto.createHash('sha256').update([type, masked.join('\n'), location.file, locator].join('\0')).digest('hex').slice(0, 16);
   return { id, label };
+}
+
+const SNAPSHOT = /\b(?:toHaveScreenshot|toMatchSnapshot|toMatchAriaSnapshot)\b/;
+const INFRASTRUCTURE = /has been closed|browserType\.(?:launch|connect)|Executable doesn't exist|worker process exited|(?:Target|Page) crashed/;
+const NETWORK = /net::ERR_|NS_ERROR_|ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|fetch failed|socket hang up/;
+const NAVIGATION = /\b(?:page|frame)\.(?:goto|reload|goBack|goForward|waitForURL|waitForNavigation)\b/;
+
+export function categorizeFailure(error: string): FailureCategory {
+  const message = parseError(stripAnsiCodes(error)).message;
+  const head = message.split(CALL_LOG)[0];
+  const firstLine = head.trim().split(/\r?\n/)[0];
+  if (SNAPSHOT.test(firstLine)) return 'snapshot';
+  if (head.includes('strict mode violation')) return 'locator';
+  // An assertion comes before the text rules: its received value can hold any of them.
+  if (MATCHER.test(firstLine) || (/^Expected\b/m.test(head) && /^Received\b/m.test(head))) {
+    return head.includes('element(s) not found') ? 'locator' : 'assertion';
+  }
+  if (INFRASTRUCTURE.test(head)) return 'infrastructure';
+  if (NETWORK.test(head)) return 'network';
+  if (NAVIGATION.test(firstLine)) return 'navigation';
+  if (/waiting for (?:locator\(|getBy|frameLocator\(|selector)/.test(message)) return 'locator';
+  if (/Test timeout of|Timeout \d+ms exceeded|TimeoutError/.test(head)) return 'timeout';
+  if (/^(?:TypeError|ReferenceError|SyntaxError|RangeError)\b/.test(firstLine)) return 'test-code';
+  return 'other';
 }
 
 /**
@@ -189,7 +213,7 @@ export class FailureClusterer {
         cluster.tests.push(test);
         cluster.count = cluster.tests.length;
       } else {
-        clusters.set(id, { id, errorType: label, count: 1, tests: [test] });
+        clusters.set(id, { id, errorType: label, category: categorizeFailure(test.error ?? ''), count: 1, tests: [test] });
       }
     }
     return [...clusters.values()];
@@ -222,6 +246,7 @@ export class FailureClusterer {
         test.failureCluster = {
           id: cluster.id,
           errorType: cluster.errorType,
+          category: cluster.category,
           count: cluster.count,
           tests: [], // Don't include full test array to avoid circular refs
           aiSuggestion: cluster.aiSuggestion,

@@ -134,7 +134,7 @@ export function renderClusterIssue(data: JsonExportData, cluster: JsonClusterEnt
   const error = opts.redact((tests[0]?.error && parseError(tests[0].error).message) || 'No error message');
   const fence = '`'.repeat(Math.max(3, ...(error.match(/`+/g) ?? []).map((r) => r.length + 1)));
 
-  const out = [`**New failure cluster:** ${code(label)}`, '', `${tests.length} test${tests.length === 1 ? '' : 's'} in cluster ${code(cluster.id)}:`, ''];
+  const out = [`**New failure cluster:** ${code(label)}`, '', ...(cluster.category ? [`Category: ${cluster.category}`, ''] : []), `${tests.length} test${tests.length === 1 ? '' : 's'} in cluster ${code(cluster.id)}:`, ''];
   out.push(...table(['Test', 'Location'], tests.slice(0, LIST_LIMIT).map((t) => {
     const loc = failureLocation(t, data.metadata.rootDir, opts.workspace);
     return [code(testLabel(t)), code(loc.line !== undefined ? `${loc.file}:${loc.line}` : loc.file)];
