@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [4.1.0] - 2026-12-25
+
 ### Added
 - **`onData` option.** A function that edits the report data before the HTML report and the failure bundle are written. See [Editing Report Data](README.md#editing-report-data).
 - **`setMetadata()` and `metadataColumns`.** Tests attach key/value data, and the keys you choose are columns in the test list. Every key is in the JSON export. See [Test Metadata and Columns](README.md#test-metadata-and-columns).
