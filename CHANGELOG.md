@@ -6,6 +6,8 @@ All notable changes to this project will be documented in this file.
 
 ## [4.1.0] - 2026-12-25
 
+A quality gate that passed on 4.0.3 can now fail: any gate CLI run, with or without `noExpiredQuarantine`, exits 1 when the quarantine file lacks a valid `generatedAt` or a list of entries. Files the reporter writes are not affected.
+
 ### Added
 - **`onData` option.** A function that edits the report data before the HTML report and the failure bundle are written. See [Editing Report Data](README.md#editing-report-data).
 - **`setMetadata()` and `metadataColumns`.** Tests attach key/value data, and the keys you choose are columns in the test list. Every key is in the JSON export. See [Test Metadata and Columns](README.md#test-metadata-and-columns).
@@ -13,7 +15,7 @@ All notable changes to this project will be documented in this file.
 ### Fixed
 - **Quarantine file in the gate CLI.** `--quarantine-file` with JSON that is not a quarantine file, such as `{}`, crashed with a TypeError. A file without `generatedAt` passed `noExpiredQuarantine`. Both now exit 1 with an error that names the file.
 - **Matrix.** A test that ran in only some projects was listed as different. Matrix now compares only the projects a test ran in.
-- **`merge-history` with one `runId` in several jobs.** Two jobs that ran different tests with the same `runId` option kept only the later job's run file. Both are now kept and combined.
+- **`merge-history` with one `runId` in several jobs.** Two jobs that ran different tests with the same `runId` option kept only the later job's run file. Both are now kept and combined. Jobs that share a test, such as a setup project, still keep only one job's run file.
 - **History lock.** A run that held the lock for more than 30 seconds could lose it to another run; it now keeps the lock fresh. Two runs that found the same crashed lock could both take it over; only one can now.
 
 ## [4.0.3] - 2026-12-23
