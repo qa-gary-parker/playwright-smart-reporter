@@ -244,6 +244,15 @@ describe('buildFailureBundle', () => {
     expect(bundle.flaky![0].attempts[0].error).toBe('Error: card [REDACTED] declined');
   });
 
+  it('gives each cluster its category and its known-failure entry', () => {
+    const data = loadRunFixture();
+    const known = { ticket: 'QA-7', reason: 'payments sandbox is down', expiresAt: '2999-01-01' };
+    data.clusters = [{ ...CLUSTER, category: 'locator', known }];
+    expect(buildFailureBundle(data, OPTS).clusters).toStrictEqual([
+      { id: 'c-1a2b', label: 'toBeVisible failed', category: 'locator', testIds: [LOGIN_FAILURE.id], tracking: CLUSTER.tracking, known },
+    ]);
+  });
+
   it('lists the image snapshots of a failure by name with the images that exist, without the image data', () => {
     const data = loadFixture();
     const failed = data.tests.find((t) => t.testId === EXPORT_FAILURE.id)!;

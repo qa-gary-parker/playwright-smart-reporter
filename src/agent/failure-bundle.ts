@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { JsonExportData } from '../generators/json-exporter';
 import { SCHEMA_VERSION, type ReportCluster, type ReportData, type ReportSummary, type ReportTest, type Signal } from '../report-data/schema';
-import type { AttemptData, CIInfo, ClusterTracking, NetworkLogEntry, QualityGateResult } from '../types';
+import type { AttemptData, CIInfo, ClusterTracking, FailureCategory, KnownFailure, NetworkLogEntry, QualityGateResult } from '../types';
 import { divergenceSummary } from '../analyzers/attempt-compare';
 import { createRedactor } from './redact';
 
@@ -31,7 +31,7 @@ export interface FailureBundleSource {
   meta: Pick<ReportData['meta'], 'generatedAt' | 'reporterVersion' | 'projectName' | 'ci'> & { runId?: string };
   tests: SourceTest[];
   summary?: Pick<ReportSummary, 'total' | 'passed' | 'failed' | 'skipped' | 'flaky' | 'passRate' | 'duration'>;
-  clusters?: Array<Pick<ReportCluster, 'id' | 'errorType' | 'testIds' | 'tracking'>>;
+  clusters?: Array<Pick<ReportCluster, 'id' | 'errorType' | 'category' | 'testIds' | 'tracking' | 'known'>>;
   comparison?: { baselineRun: { runId: string; timestamp: string }; changes: { newFailures: string[]; fixedTests: string[] } };
   gates?: QualityGateResult;
 }
@@ -134,8 +134,10 @@ export interface AgentRunSummary {
 export interface AgentCluster {
   id: string;
   label: string;
+  category?: FailureCategory;
   testIds: string[];
   tracking?: ClusterTracking;
+  known?: KnownFailure;
 }
 
 // A test that passed on a retry in this run.
@@ -341,7 +343,7 @@ export function buildFailureBundle(source: FailureBundleSource, opts: FailureBun
   const redact = createRedactor(opts.env);
   const failures = source.tests.filter(isFailure).map((t) => toFailure(t, opts.rootDir));
   const flaky = source.tests.filter((t) => t.outcome === 'flaky').map(toFlaky);
-  const clusters = source.clusters?.map((c): AgentCluster => ({ id: c.id, label: c.errorType, testIds: c.testIds, ...(c.tracking && { tracking: c.tracking }) }));
+  const clusters = source.clusters?.map((c): AgentCluster => ({ id: c.id, label: c.errorType, ...(c.category && { category: c.category }), testIds: c.testIds, ...(c.tracking && { tracking: c.tracking }), ...(c.known && { known: c.known }) }));
   const { meta, summary: s, comparison: cmp } = source;
   const baseline = cmp && {
     runId: cmp.baselineRun.runId,

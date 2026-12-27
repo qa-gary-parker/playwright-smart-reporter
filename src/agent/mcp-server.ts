@@ -41,7 +41,7 @@ export const FAILURE_TOOLS = [
   {
     name: 'list_clusters',
     description:
-      'List the failure clusters of the latest run, the failures that share one error: id, label, test ids, and tracking against history (new, recurring or regressed).',
+      'List the failure clusters of the latest run, the failures that share one error: id, label, category, test ids, tracking against history (new, recurring or regressed), and the known-failure entry.',
     inputSchema: NO_INPUT,
   },
   {
