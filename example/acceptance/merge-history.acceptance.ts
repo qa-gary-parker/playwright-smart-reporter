@@ -32,6 +32,15 @@ function runSuite(out: string, options: object, args: string[] = []) {
   return { status: run.status, output: `${run.stdout}\n${run.stderr}` };
 }
 
+// A seed run that did not run as planned would otherwise show up as a merge bug.
+function seed(status: number, out: string, options: { historyFile: string; runId: string }, args: string[]) {
+  const run = runSuite(out, options, args);
+  const saved = fs.existsSync(options.historyFile) && fs.readFileSync(options.historyFile, 'utf8').includes(`"run-${options.runId}"`);
+  if (run.status !== status || !saved) {
+    throw new Error(`seed run in ${out} exited ${run.status} (expected ${status}), run saved: ${saved}\n${run.output}`);
+  }
+}
+
 function mergeHistory(name: string, args: string[]): TestHistory {
   const output = path.join(tmp, name);
   const bin = path.join(tmp, 'dist/bin/merge-history.js');
@@ -63,12 +72,12 @@ beforeAll(() => {
   // A copy of dist/ outside this repo, so the bin cannot load packages that a real install does not have (such as glob)
   fs.cpSync(path.join(ROOT, 'dist'), path.join(tmp, 'dist'), { recursive: true });
   const restored = path.join(tmp, 'restored.json');
-  for (const runId of ['ci-1', 'ci-2']) runSuite(path.join(tmp, runId), { historyFile: restored, runId }, ['--grep', GREP]);
+  for (const runId of ['ci-1', 'ci-2']) seed(1, path.join(tmp, runId), { historyFile: restored, runId }, ['--grep', GREP]);
   shards = [1, 2].map((n) => {
     const historyFile = path.join(tmp, `shard${n}`, 'test-history.json');
     fs.mkdirSync(path.dirname(historyFile), { recursive: true });
     fs.copyFileSync(restored, historyFile);
-    runSuite(path.join(tmp, `shard${n}`), { historyFile, runId: 'ci-3' }, ['--grep', GREP, '--fully-parallel', `--shard=${n}/2`]);
+    seed(n === 1 ? 1 : 0, path.join(tmp, `shard${n}`), { historyFile, runId: 'ci-3' }, ['--grep', GREP, '--fully-parallel', `--shard=${n}/2`]);
     return historyFile;
   });
 }, 120_000);

@@ -170,6 +170,8 @@ export interface SmartReporterOptions {
 
   // Flakiness quarantine - auto-quarantine flaky tests
   quarantine?: QuarantineConfig;
+  // Failure clusters marked as known in a hand-written file
+  knownFailures?: KnownFailuresConfig;
 
   // Live reporting: stream results during execution
   live?: LiveConfig;
@@ -362,7 +364,7 @@ export interface AttemptData {
   parallelIndex?: number;
   startTime?: number;  // epoch ms
   // Set on attempts before the final one of a flaky test; the final attempt's evidence is on the test itself.
-  attachments?: Pick<AttachmentData, 'screenshots' | 'videos' | 'traces'>;
+  attachments?: Pick<AttachmentData, 'screenshots' | 'snapshots' | 'videos' | 'traces'>;
   tracePath?: string;
 }
 
@@ -476,13 +478,33 @@ export interface RetryInfo {
 }
 
 // NEW: Failure Clustering
+export type FailureCategory =
+  | 'assertion' | 'timeout' | 'locator' | 'navigation' | 'network' | 'snapshot' | 'test-code' | 'infrastructure' | 'other';
+
 export interface FailureCluster {
   id: string;
   errorType: string;
+  category?: FailureCategory;
   count: number;              // Number of tests in this cluster
   tests: TestResultData[];
   aiSuggestion?: string;      // Single suggestion for the cluster
   tracking?: ClusterTracking;
+  known?: KnownFailure;       // Set when a live entry of the known-failures file names this cluster
+}
+
+export interface KnownFailure {
+  ticket?: string;
+  reason?: string;
+  expiresAt?: string;
+}
+
+/** One entry of the hand-written known-failures file. It covers every test in the cluster. */
+export interface KnownFailureEntry extends KnownFailure {
+  clusterId: string;
+}
+
+export interface KnownFailuresConfig {
+  file?: string;              // Default: .smart-known-failures.json, resolved like quarantine.manualFile
 }
 
 // How a cluster of this run relates to the runs in history. A cluster went away in a run when one of its tests passed and none failed with it.
@@ -514,9 +536,18 @@ export interface StabilityScore {
 // NEW: Enhanced Attachments
 export interface AttachmentData {
   screenshots: string[];      // Base64 data URIs or file paths
+  snapshots?: SnapshotAttachment[];  // Failed image assertions; their images are not in screenshots
   videos: string[];           // File paths
   traces: string[];           // Trace file paths
   custom: CustomAttachment[]; // Issue #15: Support custom attachments
+}
+
+// The images of one failed toHaveScreenshot or toMatchSnapshot, as base64 data URIs or file paths
+export interface SnapshotAttachment {
+  name: string;               // The snapshot name, e.g. home.png
+  expected?: string;
+  actual?: string;
+  diff?: string;
 }
 
 // Issue #15: Custom attachment from testInfo.attach()
@@ -684,12 +715,15 @@ export interface QualityGateConfig {
   // #77: fail on a quarantine entry past its expiresAt when the quarantine file was written
   noExpiredQuarantine?: boolean;
 
+  // Leaves the failed tests of known clusters out of maxFailures, minPassRate, noNewFailures and noNewClusters, scoped or not
+  excludeKnownFailures?: boolean;
+
   // #70: rules with a scope or a severity, evaluated after the rules above
   rules?: QualityGateRule[];
 }
 
 /** One rule key per entry. A test is in scope when it matches every scope key, and any value of a key. */
-export type QualityGateRule = Omit<QualityGateConfig, 'rules'> & {
+export type QualityGateRule = Omit<QualityGateConfig, 'rules' | 'excludeKnownFailures'> & {
   id?: string;                  // Names the rule in the output; unique
   scope?: QualityGateScope;
   severity?: 'fail' | 'warn';   // Default: 'fail'. A breached 'warn' rule is reported but passes the gate.

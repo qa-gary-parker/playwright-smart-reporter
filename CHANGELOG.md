@@ -5,7 +5,14 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Failure categories.** Each failure has a category, such as `timeout` or `locator`, with a `category:` filter and a group-by option. See [Failure categories](README.md#failure-categories).
+- **Known failures.** List the cluster ids you already track in `.smart-known-failures.json`, with an optional ticket, reason and `expiresAt`. The report, the GitHub summary and the PR comment label them, and `qualityGates.excludeKnownFailures` leaves them out of `maxFailures`, `minPassRate`, `noNewFailures` and `noNewClusters`. The gate CLIs take `--known-failures <path>`. See [Known failures](README.md#known-failures).
+- **Snapshot diff.** A failed `toHaveScreenshot` or `toMatchSnapshot` image comparison has its own **Snapshots** section in the test detail, with Diff, Actual, Expected and Side by side views. The Gallery shows one tile for each snapshot. The failure bundle lists each snapshot's name and images.
+- **MCP run tools.** `get_run_summary`, `list_clusters` and `list_flaky_tests` join the three failure tools. The failure bundle gains the optional `summary`, `clusters` and `flaky` fields; `schemaVersion` stays 1. See [MCP server](README.md#mcp-server).
 - **`onEnd` option.** A function that runs after the report, the exports and the history are written. It gets the report data, the paths of the files written and the quality gate result. See [Running Code After the Report](README.md#running-code-after-the-report).
+
+### Changed
+- **Snapshot images left `attachments.screenshots`.** The expected, actual and diff images of an image snapshot are now in the new `attachments.snapshots` (`[{ name, expected?, actual?, diff? }]`). An `onData` function that reads them from `screenshots` must read `snapshots` instead.
 
 ## [4.1.0] - 2026-12-25
 

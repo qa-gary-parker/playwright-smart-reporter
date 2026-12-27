@@ -42,6 +42,7 @@ Options:
   --config <path>    Path to gates config JSON file (required)
   --data <path>      Path to smart-report-data.json (default: smart-report-data.json)
   --quarantine-file <path>  Quarantine file for noExpiredQuarantine (default: .smart-quarantine.json in the folder of --data)
+  --known-failures <path>   Known-failures file for excludeKnownFailures (default: the known clusters saved in --data)
   --help             Show this help
 `);
     return;
@@ -99,6 +100,26 @@ Options:
     console.error(`Error: ${(err as Error).message}`);
     process.exitCode = 1;
     return;
+  }
+
+  const knownFailuresPath = parseFlag('--known-failures');
+  if (hasFlag('--known-failures') && !knownFailuresPath) {
+    console.error('Error: --known-failures needs a value.');
+    process.exitCode = 1;
+    return;
+  }
+  if (knownFailuresPath && data.failureClusters) {
+    const { markKnownFailures, readKnownFailures } = await import('../analyzers/known-failures');
+    try {
+      const entries = readKnownFailures(knownFailuresPath);
+      if (!entries) throw new Error(`Known-failures file not found: ${path.resolve(knownFailuresPath)}`);
+      const generatedAt = Date.parse(String(data.metadata?.generatedAt));
+      markKnownFailures(data.failureClusters, entries, Number.isNaN(generatedAt) ? Date.now() : generatedAt);
+    } catch (err) {
+      console.error(`Error: ${(err as Error).message}`);
+      process.exitCode = 1;
+      return;
+    }
   }
 
   const evaluator = new QualityGateEvaluator();
@@ -259,8 +280,9 @@ async function runMcp(): Promise<void> {
     console.log(`
 Usage: playwright-smart-reporter mcp [options]
 
-Start an MCP server on stdio with the tools list_failures, get_failure, and
-get_trace_context. Register it with Claude Code:
+Start an MCP server on stdio with the tools list_failures, get_failure,
+get_trace_context, get_run_summary, list_clusters, and list_flaky_tests.
+Register it with Claude Code:
 
   claude mcp add smart-reporter -- npx playwright-smart-reporter mcp --data ./smart-report-failures.json
 
