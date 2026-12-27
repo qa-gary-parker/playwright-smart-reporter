@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Failure categories.** Each failure has a category, such as `timeout` or `locator`, with a `category:` filter and a group-by option. See [Failure categories](README.md#failure-categories).
+
 ## [4.1.0] - 2026-12-25
 
 A quality gate that passed on 4.0.3 can now fail: any gate CLI run, with or without `noExpiredQuarantine`, exits 1 when the quarantine file lacks a valid `generatedAt` or a list of entries. Files the reporter writes are not affected.

@@ -600,3 +600,12 @@ test('metadata columns line up under their headers, and a test without values ha
     expect(cell!.width).toBe(head!.width);
   }
 });
+
+test('category: filters the list, and grouping by category shows the groups', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 4000 });
+  await page.goto(url('mode=light', '#/q/all?q=category%3Alocator'));
+  await expect(page.locator('.pane__count')).toHaveText('11');
+  await page.goto(url('mode=light', '#/q/failures?g=category'));
+  await expect(page.locator('.group__label')).toHaveText(['assertion', 'locator']);
+  await expect(page.locator('.group__count')).toHaveText(['3', '11']);
+});

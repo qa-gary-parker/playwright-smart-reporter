@@ -701,3 +701,14 @@ describe('redact', () => {
     expect(fs.existsSync(path.join(out, 'pw.json'))).toBe(false);
   });
 });
+
+describe('failure categories', () => {
+  it('names each failed test and cluster in the report data and JSON export', () => {
+    const out = path.join(tmp, 'categories');
+    runSuite(out, { exportJson: true }, ['--retries=0'], 'test', { ACCEPTANCE_MATCH: 'cluster.fixtures.ts' });
+    const json = JSON.parse(fs.readFileSync(path.join(out, 'smart-report-data.json'), 'utf8'));
+    expect(json.failureClusters.map((c: { category?: string }) => c.category)).toEqual(['locator', 'locator', 'assertion']);
+    const data = reportData(fs.readFileSync(path.join(out, 'smart-report.html'), 'utf8'));
+    expect(data.tests.filter((t) => t.status !== 'passed').map((t) => t.category)).toEqual(['locator', 'locator', 'assertion', 'assertion']);
+  });
+});

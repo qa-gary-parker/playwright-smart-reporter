@@ -473,9 +473,13 @@ export interface RetryInfo {
 }
 
 // NEW: Failure Clustering
+export type FailureCategory =
+  | 'assertion' | 'timeout' | 'locator' | 'navigation' | 'network' | 'snapshot' | 'test-code' | 'infrastructure' | 'other';
+
 export interface FailureCluster {
   id: string;
   errorType: string;
+  category?: FailureCategory;
   count: number;              // Number of tests in this cluster
   tests: TestResultData[];
   aiSuggestion?: string;      // Single suggestion for the cluster
