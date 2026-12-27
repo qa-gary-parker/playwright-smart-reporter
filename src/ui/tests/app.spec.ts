@@ -618,8 +618,8 @@ test('a known failure cluster is labelled in the list, the top bar, Insights and
   });
   await page.goto(url('screen=failures&mode=light'));
   const tree = page.getByRole('tree', { name: 'Failures' });
-  await expect(tree.locator('.group__meta')).toHaveText(['Known · QA-7']);
-  await expect(tree.locator('.group', { has: page.locator('.group__meta') }).locator('.group__count')).toHaveText('2');
+  await expect(tree.locator('.group__meta')).toHaveText(['assertion', 'locator', 'locator', 'locator', 'locator', 'locator · Known · QA-7', 'assertion']);
+  await expect(tree.locator('.group', { has: page.locator('.group__meta', { hasText: 'Known' }) }).locator('.group__count')).toHaveText('2');
   await expect(page.getByLabel('Run result')).toContainText('14 failed, 2 known');
 
   await page.goto(url('mode=light', `#/q/failures?q=${encodeURIComponent('signal:known')}`));
@@ -647,4 +647,13 @@ test('Copy known-failure entry copies an entry for the cluster of the selected t
   });
   expect(clusterId).toMatch(/\S/);
   expect(JSON.parse(await page.evaluate(() => navigator.clipboard.readText()))).toEqual({ clusterId, ticket: '', reason: '' });
+});
+
+test('category: filters the list, and grouping by category shows the groups', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 4000 });
+  await page.goto(url('mode=light', '#/q/all?q=category%3Alocator'));
+  await expect(page.locator('.pane__count')).toHaveText('11');
+  await page.goto(url('mode=light', '#/q/failures?g=category'));
+  await expect(page.locator('.group__label')).toHaveText(['assertion', 'locator']);
+  await expect(page.locator('.group__count')).toHaveText(['3', '11']);
 });

@@ -1,6 +1,6 @@
 import { displayStatus, isFailing, type ReportTest } from './data';
 
-export const FILTER_KEYS = ['status', 'tag', 'file', 'project', 'suite', 'grade', 'signal', 'owner'] as const;
+export const FILTER_KEYS = ['status', 'tag', 'file', 'project', 'suite', 'grade', 'signal', 'owner', 'category'] as const;
 export type FilterKey = (typeof FILTER_KEYS)[number];
 
 export interface FilterToken {
@@ -56,6 +56,8 @@ function matchesToken(t: ReportTest, { key, value }: FilterToken): boolean {
       return t.signals.some((s) => s === v);
     case 'owner':
       return (t.owners ?? []).some((o) => o.toLowerCase() === v);
+    case 'category':
+      return t.category === v;
   }
 }
 

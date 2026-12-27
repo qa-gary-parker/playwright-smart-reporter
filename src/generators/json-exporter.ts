@@ -15,7 +15,7 @@ import type {
   CIInfo,
   StabilityScore,
   EnvironmentInsight,
-  RunEfficiency,
+  RunEfficiency, FailureCategory
 } from '../types';
 import type { CoverageSummary, ReportCoverage } from '../report-data/schema';
 import { computeRunStats, runStabilityGrade } from '../utils/run-stats';
@@ -74,6 +74,7 @@ export interface JsonExportData {
 }
 
 export interface JsonTestEntry {
+  category?: FailureCategory;
   testId: string;
   title: string;
   file: string;
@@ -144,6 +145,7 @@ export function toTestResultData(entry: JsonTestEntry): TestResultData {
 export interface JsonClusterEntry {
   id: string;
   errorType: string;
+  category?: FailureCategory;
   count: number;
   testIds: string[];
   aiSuggestion?: string;
@@ -211,11 +213,13 @@ export function exportJsonData(
     errorLocation: r.errorLocation,
     commits: r.commits,
     metadata: r.metadata,
+    category: r.failureCluster?.category,
   }));
 
   const clusters: JsonClusterEntry[] | undefined = failureClusters?.map(c => ({
     id: c.id,
     errorType: c.errorType,
+    category: c.category,
     count: c.count,
     testIds: c.tests.map(t => t.testId),
     aiSuggestion: c.aiSuggestion,

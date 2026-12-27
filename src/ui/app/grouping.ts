@@ -1,7 +1,7 @@
 import { workerSlot } from '../../analyzers/environment';
 import { isFailing, suiteNames, type ReportData, type ReportTest } from './data';
 
-export const GROUP_BYS = ['cluster', 'file', 'project', 'suite', 'tag', 'status', 'grade', 'owner', 'worker', 'shard', 'none'] as const;
+export const GROUP_BYS = ['cluster', 'file', 'project', 'suite', 'tag', 'status', 'grade', 'owner', 'category', 'worker', 'shard', 'none'] as const;
 export type GroupBy = (typeof GROUP_BYS)[number];
 
 export interface Group {
@@ -37,6 +37,7 @@ export const GROUPINGS: Record<GroupBy, Grouping> = {
   status: { label: 'Status', mono: false, keys: (t) => [isFailing(t) ? 'failed' : t.outcome === 'flaky' ? 'flaky' : t.status] },
   grade: { label: 'Grade', mono: false, keys: (t) => [t.stabilityScore ? `Grade ${t.stabilityScore.grade}` : NONE] },
   owner: { label: 'Owner', mono: true, keys: (t) => (t.owners?.length ? [...new Set(t.owners)] : ['Unowned']) },
+  category: { label: 'Category', mono: false, keys: (t) => [t.category ?? NONE] },
   // merge-reports does not record which shard ran a test, and every shard numbers its workers from 0
   worker: {
     label: 'Worker',

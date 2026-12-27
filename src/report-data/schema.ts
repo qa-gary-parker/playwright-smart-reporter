@@ -14,7 +14,7 @@ import type {
   RunSnapshotFile,
   RunSummary,
   TestResultData,
-  ThemeConfig,
+  ThemeConfig, FailureCategory
 } from '../types';
 
 export const SCHEMA_VERSION = 4;
@@ -26,6 +26,7 @@ export type ReportTest = Omit<TestResultData, 'failureCluster' | 'traceData' | '
   // The known-failures entry of the test's cluster
   known?: KnownFailure;
   signals: Signal[];
+  category?: FailureCategory;
   // Phase 7: Flake forecasting
   forecast?: FlakeForecast;
 };
@@ -33,6 +34,7 @@ export type ReportTest = Omit<TestResultData, 'failureCluster' | 'traceData' | '
 export interface ReportCluster {
   id: string;
   errorType: string;
+  category?: FailureCategory;
   testIds: string[];
   aiSuggestion?: string;
   tracking?: ClusterTracking;

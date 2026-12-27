@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Dialog, FilterToken, Icon, Kbd, StatusGlyph } from '../../components';
 import { displayStatus, isFailing, location, suiteNames, titlePath, type ReportTest } from '../data';
+import type { FailureCategory } from '../../../types';
 import { QUEUES, QUEUE_IDS } from '../queues';
 import type { Route } from '../router';
 import { applyTheme, data, keymapOpen, multiProject, navigate, paletteOpen, route, runTests, summaryOpen, theme } from '../store';
@@ -75,6 +76,7 @@ function buildCommands(query: string): Command[] {
     ['file', new Set(tests.map((t) => t.file))],
     ['suite', new Set(tests.flatMap(suiteNames))],
     ['owner', new Set(tests.flatMap((t) => t.owners ?? []))],
+    ['category', new Set(tests.map((t) => t.category).filter((c): c is FailureCategory => !!c))],
     ['grade', new Set(tests.map((t) => t.stabilityScore?.grade).filter((g): g is 'A' | 'B' | 'C' | 'D' | 'F' => !!g))],
     ['signal', new Set(tests.flatMap((t) => t.signals))],
     ['status', new Set(['failed', 'flaky', 'passed', 'skipped'])],
