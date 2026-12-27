@@ -609,6 +609,70 @@ describe('failed attempts', () => {
   });
 });
 
+describe('onEnd hook', () => {
+  const marker = (out: string) => JSON.parse(fs.readFileSync(path.join(out, 'on-end.json'), 'utf8'));
+
+  it('gets the report and each enabled export, after they and the history are written', () => {
+    const out = path.join(tmp, 'on-end');
+    const options = { exportJson: true, exportFailures: true, exportJunit: true, exportCtrf: true, exportMetrics: true, exportPdf: true, assetMode: 'external' };
+    const run = runSuite(out, options, ['--grep', 'passes$'], 'test', { ACCEPTANCE_ON_END: path.join(out, 'on-end.json') });
+
+    expect(run.status).toBe(0);
+    expect(marker(out)).toEqual({
+      tests: ['passes'],
+      reportPath: path.join(out, 'smart-report.html'),
+      historyWritten: true,
+      files: [
+        'smart-report-ctrf.json',
+        'smart-report-dark.pdf',
+        'smart-report-data.js',
+        'smart-report-data.json',
+        'smart-report-failures.json',
+        'smart-report-junit.xml',
+        'smart-report-metrics.otlp.json',
+        'smart-report-metrics.prom',
+        'smart-report-minimal.pdf',
+        'smart-report.html',
+        'smart-report.pdf',
+      ].map((f) => [f, true]),
+    });
+  });
+
+  it('prints one warning when the hook throws, and the breached gate still fails the run', () => {
+    const out = path.join(tmp, 'on-end-throw');
+    const env = { ACCEPTANCE_ON_END: path.join(out, 'on-end.json'), ACCEPTANCE_ON_END_THROW: '1' };
+    const run = runSuite(out, { qualityGates: { minPassRate: 101 } }, ['--grep', 'passes$'], 'test', env);
+
+    expect(marker(out).gate).toBe(false);
+    expect(run.output.match(/onEnd failed/g)).toHaveLength(1);
+    expect(run.output).toContain('hook broke');
+    expect(run.output).not.toContain('Error in reporter');
+    expect(run.output).toContain('Quality Gates');
+    expect(run.status).toBe(1);
+  });
+
+  it('gets no report path and no files when the report could not be written', () => {
+    const out = path.join(tmp, 'on-end-blocked');
+    fs.mkdirSync(out, { recursive: true });
+    fs.writeFileSync(path.join(out, 'not-a-folder'), '');
+    const options = { outputFile: path.join(out, 'not-a-folder', 'smart-report.html'), exportJson: true };
+    runSuite(out, options, ['--grep', 'passes$'], 'test', { ACCEPTANCE_ON_END: path.join(out, 'on-end.json') });
+
+    expect(marker(out)).toEqual({ tests: ['passes'], files: [], historyWritten: true });
+  });
+
+  it('runs once for a sharded run, in the merge process', () => {
+    const blobs = path.join(tmp, 'on-end-blobs');
+    const out = path.join(tmp, 'on-end-merged');
+    runSuite(path.join(tmp, 'on-end-shard'), {}, ['--reporter=blob', '--grep', 'passes$'], 'test', { PLAYWRIGHT_BLOB_OUTPUT_DIR: blobs });
+    const merge = runSuite(out, {}, [blobs], 'merge-reports', { ACCEPTANCE_ON_END: path.join(out, 'on-end.json'), ACCEPTANCE_ON_END_THROW: '1' });
+
+    expect(marker(out).tests).toEqual(['passes']);
+    expect(merge.output.match(/onEnd failed/g)).toHaveLength(1);
+    expect(merge.status).toBe(0);
+  });
+});
+
 describe('merge-reports', () => {
   it('reports the duration of the tests, not of the merge', () => {
     const blobs = path.join(tmp, 'blobs');

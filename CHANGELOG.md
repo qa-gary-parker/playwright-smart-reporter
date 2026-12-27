@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **`onEnd` option.** A function that runs after the report, the exports and the history are written. It gets the report data, the paths of the files written and the quality gate result. See [Running Code After the Report](README.md#running-code-after-the-report).
+
 ## [4.1.0] - 2026-12-25
 
 A quality gate that passed on 4.0.3 can now fail: any gate CLI run, with or without `noExpiredQuarantine`, exits 1 when the quarantine file lacks a valid `generatedAt` or a list of entries. Files the reporter writes are not affected.

@@ -205,6 +205,9 @@ export interface SmartReporterOptions {
   // Edit the report data before the HTML report and the failure bundle are written: change it in place, or return new data.
   // Other exports, history and gates do not use the edited data.
   onData?: (data: ReportData) => ReportData | void | Promise<ReportData | void>;
+  // Runs after the report, the exports and history are written, before notifications. data is the data from before onData.
+  // files lists the report and the exports written. The reporter awaits the hook with no time limit and ignores what it returns.
+  onEnd?: (data: ReportData, info: { reportPath?: string; files: string[]; gate?: QualityGateResult }) => void | Promise<void>;
   // Keys set with setMetadata() to show as columns in the test list, in this order
   metadataColumns?: string[];
 }

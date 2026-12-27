@@ -413,6 +413,87 @@ describe('onData', () => {
   });
 });
 
+describe('onEnd hook', () => {
+  type Hook = NonNullable<SmartReporterOptions['onEnd']>;
+  const SLACK = '🔴 Test Run Failed: 1/1 tests failed (0 passed)';
+  let dir: string;
+  let warn: MockInstance<typeof console.warn>;
+  let exitCode: typeof process.exitCode;
+  let slack: string[];
+
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'smart-on-end-'));
+    exitCode = process.exitCode;
+    slack = [];
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.stubGlobal('fetch', async (_url: string, init: { body: string }) => {
+      slack.push(JSON.parse(init.body).text);
+      return { ok: true };
+    });
+  });
+
+  afterEach(() => {
+    process.exitCode = exitCode;
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  // One failed test, a breached gate and a Slack webhook; returns the status the run ends with
+  async function run(options: SmartReporterOptions) {
+    const results: TestResult[] = [];
+    const test = {
+      id: 'pay', title: 'pay', retries: 0, expectedStatus: 'passed', results, repeatEachIndex: 0, tags: [], annotations: [],
+      location: { file: path.join(dir, 'pay.spec.ts'), line: 1, column: 1 },
+      titlePath: () => ['', 'pay.spec.ts', 'pay'],
+      outcome: () => 'unexpected',
+    } as unknown as TestCase;
+    const reporter = new SmartReporter({ slackWebhook: 'https://slack.test/hook', qualityGates: { maxFailures: 0 }, ...options });
+    reporter.onBegin({ rootDir: dir } as FullConfig, { allTests: () => [test] } as unknown as Suite);
+    const result = {
+      retry: 0, status: 'failed', duration: 5, startTime: new Date(), errors: [{ message: 'Error: pay broke' }],
+      attachments: [], steps: [], stdout: [], stderr: [],
+    } as unknown as TestResult;
+    results.push(result);
+    await reporter.onTestEnd(test, result);
+    return (await reporter.onEnd({ status: 'failed', duration: 5 } as FullResult))?.status;
+  }
+
+  it('gets the data from before onData, the files written and the gate result', async () => {
+    let got: unknown;
+    await run({
+      exportJson: true,
+      onData: (data) => { data.tests[0].title = 'edited'; },
+      onEnd: (data, info) => {
+        got = { title: data.tests[0].title, reportPath: info.reportPath, files: info.files.map((f) => path.relative(dir, f)).sort(), gate: info.gate?.passed };
+      },
+    });
+    expect(got).toEqual({ title: 'pay', reportPath: path.join(dir, 'smart-report.html'), files: ['smart-report-data.json', 'smart-report.html'], gate: false });
+  });
+
+  it('is awaited before the notifications are sent', async () => {
+    let sentBeforeHookEnd: string[] | undefined;
+    await run({
+      onEnd: async () => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        sentBeforeHookEnd = [...slack];
+      },
+    });
+    expect({ sentBeforeHookEnd, sent: slack }).toEqual({ sentBeforeHookEnd: [], sent: [SLACK] });
+  });
+
+  it.each<[string, Hook, string[]]>([
+    ['throws', () => { throw new Error('boom'); }, ['boom']],
+    ['rejects', async () => { throw new Error('boom'); }, ['boom']],
+    ['sets the gate result in info to passed', (_data, info) => { info.gate!.passed = true; }, []],
+    ['sets the gate result in the data to passed', (data) => { data.gates!.passed = true; }, []],
+  ])('leaves the run status and the Slack message as they are when the hook %s', async (_name, onEnd, warnings) => {
+    expect({ status: await run({ onEnd }), slack }).toEqual({ status: 'failed', slack: [SLACK] });
+    expect(warn.mock.calls.filter((c) => String(c[0]).includes('onEnd')).map((c) => (c[1] as Error).message)).toEqual(warnings);
+  });
+});
+
 describe('commits of a new failure', () => {
   let dir: string;
 

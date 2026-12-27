@@ -849,6 +849,7 @@ class SmartReporter implements Reporter {
     const editedData = await this.applyOnData(reportData);
     // A failed write must not skip history, exports, notifications, or gates below.
     let reportWritten = false;
+    const files: string[] = [];
     try {
       const written = await writeReport(editedData, {
         outputPath,
@@ -859,6 +860,7 @@ class SmartReporter implements Reporter {
       const dataMb = (written.dataBytes / (1024 * 1024)).toFixed(1);
       console.log(`\n   Report data: ${dataMb} MB, ${written.mode === 'inline' ? 'inline in the HTML' : `in ${path.basename(written.files.find((f) => f.endsWith('-data.js')) ?? '')}`}`);
       reportWritten = true;
+      files.push(...written.files);
     } catch (err) {
       console.error('❌ Smart Reporter could not write the HTML report:', err);
     }
@@ -895,6 +897,7 @@ class SmartReporter implements Reporter {
           reportData.environmentInsights,
         );
         console.log(`   JSON data: ${jsonPath}`);
+        files.push(jsonPath);
       } catch (err) {
         console.warn('⚠️  JSON export failed:', err);
       }
@@ -904,6 +907,7 @@ class SmartReporter implements Reporter {
       try {
         const failuresPath = writeFailureBundle(editedData, { outputDir: exportDir, rootDir: this.outputDir });
         console.log(`   Failure bundle: ${failuresPath}`);
+        files.push(failuresPath);
       } catch (err) {
         console.warn('⚠️  Failure bundle export failed:', err);
       }
@@ -913,6 +917,7 @@ class SmartReporter implements Reporter {
       try {
         const junitPath = exportJunitXml(this.results, this.options, exportDir, reportInput.outputBasename);
         console.log(`   JUnit XML: ${junitPath}`);
+        files.push(junitPath);
       } catch (err) {
         console.warn('⚠️  JUnit export failed:', err);
       }
@@ -925,6 +930,7 @@ class SmartReporter implements Reporter {
           ciInfo: this.ciInfo,
         });
         console.log(`   CTRF JSON: ${ctrfPath}`);
+        files.push(ctrfPath);
       } catch (err) {
         console.warn('⚠️  CTRF export failed:', err);
       }
@@ -935,6 +941,7 @@ class SmartReporter implements Reporter {
         const now = Date.now();
         const metrics = exportMetrics(this.results, { duration: now - this.startTime, branch: this.ciInfo?.branch, time: now }, exportDir, reportInput.outputBasename);
         console.log(`   Metrics: ${metrics.files.join(', ')}`);
+        files.push(...metrics.files);
         const push = typeof this.options.exportMetrics === 'object' ? this.options.exportMetrics.push : undefined;
         if (push) await pushMetrics(push, metrics);
       } catch (err) {
@@ -949,6 +956,7 @@ class SmartReporter implements Reporter {
           const pdfPath = await exportPdfReport(outputPath, this.options, exportDir);
           if (pdfPath) {
             console.log(`   PDF report (full): ${pdfPath}`);
+            files.push(pdfPath);
           }
         } else {
           // Default: executive summary PDFs via pdfkit (3 themed variants)
@@ -980,6 +988,7 @@ class SmartReporter implements Reporter {
             if (pdfTheme === 'corporate') {
               console.log(`   PDF executive summary: ${pdfPath}`);
             }
+            files.push(pdfPath);
           }
         }
       } catch (err) {
@@ -1002,6 +1011,15 @@ class SmartReporter implements Reporter {
       this.historyCollector.updateHistory(this.results, forecastRisks);
     } catch (err) {
       console.error('⚠️  Could not save test history:', err instanceof Error ? err.message : err);
+    }
+
+    // The hook gets copies: the notifications and the gate status below read the same objects
+    if (this.options.onEnd) {
+      try {
+        await this.options.onEnd(structuredClone(reportData), structuredClone({ reportPath: reportWritten ? outputPath : undefined, files, gate: qualityGateResult }));
+      } catch (err) {
+        console.warn('⚠️  onEnd failed:', err);
+      }
     }
 
     // Send webhook notifications if enabled

@@ -1153,6 +1153,7 @@ reporter: [
     exportMetrics: false,       // true or { push: { url, format, headers } }: <name>-metrics.prom and .otlp.json (see Metrics Export)
     redact: false,              // true or { patterns }: mask secrets in every report file (see Redacting Report Files)
     onData: undefined,          // (data) => data | void: edit the report data before it is written (see Editing Report Data)
+    onEnd: undefined,           // (data, info) => void: run your code after the report files are written (see Running Code After the Report)
     metadataColumns: [],        // keys set with setMetadata() to show as columns in the test list (see Test Metadata and Columns)
     suspects: false,            // list the files changed since a new failure last passed, with git (see First Failing Commit and Suspects)
     qualityGates: {},           // { maxFailures, minPassRate, maxFlakyRate, minStabilityGrade, noNewFailures, maxA11yViolations, maxA11yCritical, maxA11ySerious, minCoverage, maxDurationRegression, noNewFlaky, noNewClusters, noExpiredQuarantine, rules }
@@ -1319,6 +1320,32 @@ reporter: [
 - The other exports, notifications, history and quality gates use the original data.
 - The reporter does not calculate totals again. If you remove a test, also change `data.summary`.
 - If the function throws, or returns something that is not report data, the reporter logs a warning and writes the original data. So do not use `onData` to remove secrets. Use [`redact`](#redacting-report-files).
+
+### Running Code After the Report
+
+`onEnd` is a function that the reporter calls after it writes the report, the exports and the history. Use it to upload files or to send the results to another tool. The function can be async.
+
+```ts
+import type { ReportData } from 'playwright-smart-reporter';
+
+reporter: [
+  ['playwright-smart-reporter', {
+    exportJson: true,
+    onEnd: async (data: ReportData, info) => {
+      if (data.summary.failed > 0) await uploadToBucket(info.files);
+    },
+  }],
+],
+```
+
+- `data` is the report data from before `onData`. With [`redact`](#redacting-report-files) on, it is already redacted.
+- `info.reportPath` is the HTML report. It is not set when the reporter could not write the report.
+- `info.files` lists the absolute paths of the report files and of each export that was written: JSON, failure bundle, JUnit, CTRF, metrics and PDF.
+- `info.gate` is the quality gate result. It is not set when `qualityGates` is not set.
+- The hook runs before the notifications. It cannot change the notifications, the gate result or the run status: it gets copies, and the reporter ignores what it returns.
+- If the function throws, the reporter logs a warning and continues.
+- The reporter waits for the function with no time limit. A function that never finishes holds the run.
+- With `merge-reports`, the hook runs one time, in the merge process.
 
 ### Redacting Report Files
 
