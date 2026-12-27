@@ -76,6 +76,7 @@ import { SlackNotifier, TeamsNotifier, NotificationManager } from './notifiers';
 import { firstFailureMessage } from './notifiers/notification-manager';
 import { QualityGateEvaluator, formatGateReport, validateQualityGates } from './gates';
 import { QuarantineGenerator, quarantineEvents, isExpired, describeQuarantineEntry } from './quarantine';
+import { KNOWN_FAILURES_FILE, describeKnownFailureEntry, markKnownFailures, readKnownFailures } from './analyzers/known-failures';
 import { generateExecutivePdf, type PdfThemeName } from './generators/executive-pdf';
 import { formatDuration, stripAnsiCodes, sanitizeFilename, detectCIInfo, isFailedTest, isFlakyTest } from './utils';
 import { buildRunSummary, computeRunStats } from './utils/run-stats';
@@ -782,6 +783,22 @@ class SmartReporter implements Reporter {
 
     const exportDir = path.dirname(outputPath);
 
+    // Known failures - before the gates, which can leave them out
+    const knownFailuresPath = path.resolve(exportDir, this.options.knownFailures?.file ?? KNOWN_FAILURES_FILE);
+    let knownFailureNotes: string[] = [];
+    try {
+      const entries = clustering ? readKnownFailures(knownFailuresPath) : undefined;
+      if (entries) {
+        const { expired, unmatched } = markKnownFailures(failureClusters, entries, Date.now());
+        knownFailureNotes = [
+          ...expired.map(e => `   Known failure expired ${e.expiresAt}: ${describeKnownFailureEntry(e)}`),
+          ...unmatched.map(e => `   Known failure not in this run: ${describeKnownFailureEntry(e)}`),
+        ];
+      }
+    } catch (err) {
+      console.warn('⚠️  Known failures were not applied:', err instanceof Error ? err.message : err);
+    }
+
     // Phase 6: Code coverage - merged before gates so minCoverage can read it
     let coverage: ReportCoverage | undefined;
     try {
@@ -814,7 +831,7 @@ class SmartReporter implements Reporter {
     if (this.options.qualityGates) {
       try {
         const evaluator = new QualityGateEvaluator();
-        const clusters = clustering ? failureClusters.map((c) => ({ testIds: c.tests.map((t) => t.testId), tracking: c.tracking })) : undefined;
+        const clusters = clustering ? failureClusters.map((c) => ({ testIds: c.tests.map((t) => t.testId), tracking: c.tracking, known: c.known })) : undefined;
         qualityGateResult = evaluator.evaluate(this.options.qualityGates, this.results, comparison, coverage?.summary, clusters, quarantineFailed ? null : quarantineResult);
       } catch (err) {
         gatesFailed = true;
@@ -849,6 +866,7 @@ class SmartReporter implements Reporter {
     const editedData = await this.applyOnData(reportData);
     // A failed write must not skip history, exports, notifications, or gates below.
     let reportWritten = false;
+    const files: string[] = [];
     try {
       const written = await writeReport(editedData, {
         outputPath,
@@ -859,6 +877,7 @@ class SmartReporter implements Reporter {
       const dataMb = (written.dataBytes / (1024 * 1024)).toFixed(1);
       console.log(`\n   Report data: ${dataMb} MB, ${written.mode === 'inline' ? 'inline in the HTML' : `in ${path.basename(written.files.find((f) => f.endsWith('-data.js')) ?? '')}`}`);
       reportWritten = true;
+      files.push(...written.files);
     } catch (err) {
       console.error('❌ Smart Reporter could not write the HTML report:', err);
     }
@@ -895,6 +914,7 @@ class SmartReporter implements Reporter {
           reportData.environmentInsights,
         );
         console.log(`   JSON data: ${jsonPath}`);
+        files.push(jsonPath);
       } catch (err) {
         console.warn('⚠️  JSON export failed:', err);
       }
@@ -904,6 +924,7 @@ class SmartReporter implements Reporter {
       try {
         const failuresPath = writeFailureBundle(editedData, { outputDir: exportDir, rootDir: this.outputDir });
         console.log(`   Failure bundle: ${failuresPath}`);
+        files.push(failuresPath);
       } catch (err) {
         console.warn('⚠️  Failure bundle export failed:', err);
       }
@@ -913,6 +934,7 @@ class SmartReporter implements Reporter {
       try {
         const junitPath = exportJunitXml(this.results, this.options, exportDir, reportInput.outputBasename);
         console.log(`   JUnit XML: ${junitPath}`);
+        files.push(junitPath);
       } catch (err) {
         console.warn('⚠️  JUnit export failed:', err);
       }
@@ -925,6 +947,7 @@ class SmartReporter implements Reporter {
           ciInfo: this.ciInfo,
         });
         console.log(`   CTRF JSON: ${ctrfPath}`);
+        files.push(ctrfPath);
       } catch (err) {
         console.warn('⚠️  CTRF export failed:', err);
       }
@@ -935,6 +958,7 @@ class SmartReporter implements Reporter {
         const now = Date.now();
         const metrics = exportMetrics(this.results, { duration: now - this.startTime, branch: this.ciInfo?.branch, time: now }, exportDir, reportInput.outputBasename);
         console.log(`   Metrics: ${metrics.files.join(', ')}`);
+        files.push(...metrics.files);
         const push = typeof this.options.exportMetrics === 'object' ? this.options.exportMetrics.push : undefined;
         if (push) await pushMetrics(push, metrics);
       } catch (err) {
@@ -949,6 +973,7 @@ class SmartReporter implements Reporter {
           const pdfPath = await exportPdfReport(outputPath, this.options, exportDir);
           if (pdfPath) {
             console.log(`   PDF report (full): ${pdfPath}`);
+            files.push(pdfPath);
           }
         } else {
           // Default: executive summary PDFs via pdfkit (3 themed variants)
@@ -980,6 +1005,7 @@ class SmartReporter implements Reporter {
             if (pdfTheme === 'corporate') {
               console.log(`   PDF executive summary: ${pdfPath}`);
             }
+            files.push(pdfPath);
           }
         }
       } catch (err) {
@@ -1002,6 +1028,19 @@ class SmartReporter implements Reporter {
       this.historyCollector.updateHistory(this.results, forecastRisks);
     } catch (err) {
       console.error('⚠️  Could not save test history:', err instanceof Error ? err.message : err);
+    }
+
+    // The hook gets copies: the notifications and the gate status below read the same objects
+    if (this.options.onEnd) {
+      // Without a live timer, Node exits with status 0 while a hook waits on something that does not keep it alive
+      const keepAlive = setInterval(() => {}, 60_000);
+      try {
+        await this.options.onEnd(structuredClone(reportData), structuredClone({ reportPath: reportWritten ? outputPath : undefined, files, gate: qualityGateResult }));
+      } catch (err) {
+        console.warn('⚠️  onEnd failed:', err);
+      } finally {
+        clearInterval(keepAlive);
+      }
     }
 
     // Send webhook notifications if enabled
@@ -1043,6 +1082,10 @@ class SmartReporter implements Reporter {
       console.log('   Quarantine: no tests exceed flakiness threshold');
     }
 
+    const knownClusters = failureClusters.filter(c => c.known).length;
+    if (knownClusters) console.log(`   Known failures: ${knownClusters} cluster(s) marked as known from ${knownFailuresPath}`);
+    for (const note of knownFailureNotes) console.log(note);
+
     return status ? { status } : undefined;
   }
 
@@ -1076,11 +1119,11 @@ class SmartReporter implements Reporter {
         delete attempt.attachments;
         delete attempt.tracePath;
       } else if (attempt.attachments) {
-        this.attachmentCollector.saveInlineScreenshots(attempt.attachments.screenshots);
+        this.attachmentCollector.saveInlineScreenshots(attempt.attachments.screenshots, attempt.attachments.snapshots);
       }
     }
     if (r.attachments) {
-      this.attachmentCollector.saveInlineScreenshots(r.attachments.screenshots);
+      this.attachmentCollector.saveInlineScreenshots(r.attachments.screenshots, r.attachments.snapshots);
       if (r.screenshot) r.screenshot = r.attachments.screenshots[0];
     }
   }
@@ -1120,10 +1163,10 @@ class SmartReporter implements Reporter {
 
 }
 
-// A retried attempt keeps its screenshots, videos and traces; the rest of its result is dropped.
+// A retried attempt keeps its screenshots, snapshots, videos and traces; the rest of its result is dropped.
 function keepAttemptEvidence(from: TestResultData, attempt: AttemptData): void {
-  const { screenshots = [], videos = [], traces = [] } = from.attachments ?? {};
-  if (screenshots.length + videos.length + traces.length > 0) attempt.attachments = { screenshots, videos, traces };
+  const { screenshots = [], videos = [], traces = [], snapshots } = from.attachments ?? {};
+  if (screenshots.length + videos.length + traces.length > 0 || snapshots) attempt.attachments = { screenshots, videos, traces, ...(snapshots && { snapshots }) };
   if (from.tracePath) attempt.tracePath = from.tracePath;
 }
 

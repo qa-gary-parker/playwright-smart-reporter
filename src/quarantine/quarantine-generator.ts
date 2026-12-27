@@ -131,7 +131,7 @@ export class QuarantineGenerator {
 }
 
 // undefined when the file does not exist. The error names the file, which JSON.parse does not.
-function readJsonFile<T>(filePath: string): T | undefined {
+export function readJsonFile<T>(filePath: string): T | undefined {
   if (!fs.existsSync(filePath)) return undefined;
   const text = fs.readFileSync(filePath, 'utf-8');
   try {
@@ -162,7 +162,7 @@ function quarantineMark(r: TestResultData): { ticket?: string } | undefined {
   return annotation && { ticket: annotation.description };
 }
 
-export function isExpired(entry: QuarantineEntry, now: number): boolean {
+export function isExpired(entry: Pick<QuarantineEntry, 'expiresAt'>, now: number): boolean {
   return entry.expiresAt !== undefined && Date.parse(entry.expiresAt) <= now;
 }
 

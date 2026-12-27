@@ -5,6 +5,7 @@ import type {
   ClusterTracking,
   EnvironmentInsight,
   FlakeForecast,
+  KnownFailure,
   ForecastSummary,
   QualityGateResult,
   QuarantineEntry,
@@ -13,16 +14,19 @@ import type {
   RunSnapshotFile,
   RunSummary,
   TestResultData,
-  ThemeConfig,
+  ThemeConfig, FailureCategory
 } from '../types';
 
 export const SCHEMA_VERSION = 4;
 
-export type Signal = 'new-failure' | 'regression' | 'flaky' | 'quarantined' | 'slow' | 'fixed' | 'new';
+export type Signal = 'new-failure' | 'regression' | 'flaky' | 'quarantined' | 'known' | 'slow' | 'fixed' | 'new';
 
 export type ReportTest = Omit<TestResultData, 'failureCluster' | 'traceData' | 'screenshot'> & {
   clusterId?: string;
+  // The known-failures entry of the test's cluster
+  known?: KnownFailure;
   signals: Signal[];
+  category?: FailureCategory;
   // Phase 7: Flake forecasting
   forecast?: FlakeForecast;
 };
@@ -30,9 +34,11 @@ export type ReportTest = Omit<TestResultData, 'failureCluster' | 'traceData' | '
 export interface ReportCluster {
   id: string;
   errorType: string;
+  category?: FailureCategory;
   testIds: string[];
   aiSuggestion?: string;
   tracking?: ClusterTracking;
+  known?: KnownFailure;
 }
 
 export interface ReportSummary {

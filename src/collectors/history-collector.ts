@@ -17,8 +17,8 @@ const LOCK_REFRESH_MS = 5_000;
  */
 export class HistoryCollector {
   private history: TestHistory = { runs: [], tests: {}, summaries: [] };
-  private options: Required<Omit<SmartReporterOptions, 'slackWebhook' | 'teamsWebhook' | 'baselineRunId' | 'networkLogFilter' | 'projectName' | 'thresholds' | 'maxEmbeddedSize' | 'runId' | 'exportJson' | 'exportPdf' | 'exportJunit' | 'exportPdfFull' | 'pdfFont' | 'theme' | 'notifications' | 'branding' | 'qualityGates' | 'quarantine' | 'live' | 'assetMode' | 'ai' | 'forecast' | 'ownership' | 'accessibility' | 'enableCausalTimeline' | 'exportFailures' | 'exportCtrf' | 'redact' | 'baseline' | 'ciCostPerMinute' | 'exportMetrics' | 'suspects' | 'onData' | 'metadataColumns'>> &
-                   Pick<SmartReporterOptions, 'slackWebhook' | 'teamsWebhook' | 'baselineRunId' | 'networkLogFilter' | 'projectName' | 'thresholds' | 'maxEmbeddedSize' | 'runId' | 'exportJson' | 'exportPdf' | 'exportJunit' | 'exportPdfFull' | 'pdfFont' | 'theme' | 'notifications' | 'branding' | 'qualityGates' | 'quarantine' | 'live' | 'assetMode' | 'ai' | 'forecast' | 'ownership' | 'accessibility' | 'enableCausalTimeline' | 'exportFailures' | 'exportCtrf' | 'redact' | 'baseline' | 'ciCostPerMinute' | 'exportMetrics' | 'suspects' | 'onData' | 'metadataColumns'>;
+  private options: Required<Omit<SmartReporterOptions, 'slackWebhook' | 'teamsWebhook' | 'baselineRunId' | 'networkLogFilter' | 'projectName' | 'thresholds' | 'maxEmbeddedSize' | 'runId' | 'exportJson' | 'exportPdf' | 'exportJunit' | 'exportPdfFull' | 'pdfFont' | 'theme' | 'notifications' | 'branding' | 'qualityGates' | 'quarantine' | 'live' | 'assetMode' | 'ai' | 'forecast' | 'ownership' | 'accessibility' | 'enableCausalTimeline' | 'exportFailures' | 'exportCtrf' | 'redact' | 'baseline' | 'ciCostPerMinute' | 'exportMetrics' | 'suspects' | 'onData' | 'metadataColumns' | 'knownFailures' | 'onEnd'>> &
+                   Pick<SmartReporterOptions, 'slackWebhook' | 'teamsWebhook' | 'baselineRunId' | 'networkLogFilter' | 'projectName' | 'thresholds' | 'maxEmbeddedSize' | 'runId' | 'exportJson' | 'exportPdf' | 'exportJunit' | 'exportPdfFull' | 'pdfFont' | 'theme' | 'notifications' | 'branding' | 'qualityGates' | 'quarantine' | 'live' | 'assetMode' | 'ai' | 'forecast' | 'ownership' | 'accessibility' | 'enableCausalTimeline' | 'exportFailures' | 'exportCtrf' | 'redact' | 'baseline' | 'ciCostPerMinute' | 'exportMetrics' | 'suspects' | 'onData' | 'metadataColumns' | 'knownFailures' | 'onEnd'>;
   private outputDir: string;
   private currentRun!: RunMetadata;
   private startTime!: number;
@@ -227,10 +227,14 @@ export class HistoryCollector {
       const traces = result.attachments?.traces ?? [];
       // No view reads the preview text from a snapshot.
       const custom = (result.attachments?.custom ?? []).map(({ text: _text, ...rest }) => rest);
-      const hasAttachments = screenshots.length > 0 || videos.length > 0 || traces.length > 0 || custom.length > 0;
+      const isFile = (src?: string) => !!src && !src.startsWith('data:');
+      const imageSnapshots = (result.attachments?.snapshots ?? [])
+        .map(({ name, expected, actual, diff }) => ({ name, ...(isFile(expected) && { expected }), ...(isFile(actual) && { actual }), ...(isFile(diff) && { diff }) }))
+        .filter(s => s.expected || s.actual || s.diff);
+      const hasAttachments = screenshots.length > 0 || imageSnapshots.length > 0 || videos.length > 0 || traces.length > 0 || custom.length > 0;
 
       const attachments = hasAttachments
-        ? { screenshots, videos, traces, custom }
+        ? { screenshots, ...(imageSnapshots.length > 0 && { snapshots: imageSnapshots }), videos, traces, custom }
         : undefined;
 
       snapshots[result.testId] = {

@@ -1,4 +1,5 @@
 import { defineConfig } from '@playwright/test';
+import * as fs from 'fs';
 import * as path from 'path';
 
 // Driven by the *.acceptance.ts files: ACCEPTANCE_OUT is the output folder, ACCEPTANCE_OPTIONS the reporter
@@ -9,12 +10,28 @@ import * as path from 'path';
 const out = process.env.ACCEPTANCE_OUT ?? path.join(__dirname, 'out');
 const options = JSON.parse(process.env.ACCEPTANCE_OPTIONS ?? '{}');
 const projects = process.env.ACCEPTANCE_PROJECTS ? process.env.ACCEPTANCE_PROJECTS.split(',').map((name) => ({ name })) : undefined;
+const historyFile = options.historyFile ?? path.join(out, 'test-history.json');
+// ACCEPTANCE_ON_END names a file. The onEnd hook writes what it got there, then throws with ACCEPTANCE_ON_END_THROW.
+// With ACCEPTANCE_ON_END_UNREF it first waits on a timer that does not keep Node alive.
+const onEnd = async (data: { tests: { title: string }[] }, info: { reportPath?: string; files: string[]; gate?: { passed: boolean } }) => {
+  if (process.env.ACCEPTANCE_ON_END_UNREF) await new Promise((resolve) => setTimeout(resolve, 200).unref());
+  fs.writeFileSync(process.env.ACCEPTANCE_ON_END!, JSON.stringify({
+    tests: data.tests.map((t) => t.title),
+    reportPath: info.reportPath,
+    gate: info.gate?.passed,
+    files: info.files.map((f) => [path.relative(out, f), fs.existsSync(f)]).sort(),
+    historyWritten: fs.existsSync(historyFile),
+  }));
+  if (process.env.ACCEPTANCE_ON_END_THROW) throw new Error('hook broke');
+};
 
 export default defineConfig({
   ...(projects ? { projects } : {}),
   testDir: __dirname,
   testMatch: process.env.ACCEPTANCE_MATCH ?? 'suite.fixtures.ts',
   outputDir: path.join(out, 'test-results'),
+  // One baseline for every platform and project
+  snapshotPathTemplate: '{testDir}/{testFileName}-snapshots/{arg}{ext}',
   retries: 1,
   workers: 1,
   reporter: [
@@ -23,8 +40,9 @@ export default defineConfig({
     ...(process.env.ACCEPTANCE_BLOB ? [['blob', { outputDir: process.env.ACCEPTANCE_BLOB }] as const] : []),
     [path.join(__dirname, '../../dist/smart-reporter.js'), {
       outputFile: path.join(out, 'smart-report.html'),
-      historyFile: path.join(out, 'test-history.json'),
+      historyFile,
       ...options,
+      ...(process.env.ACCEPTANCE_ON_END ? { onEnd } : {}),
     }],
     // Playwright's own counts, the oracle the reporter's numbers are checked against.
     ['json', { outputFile: path.join(out, 'pw.json') }],

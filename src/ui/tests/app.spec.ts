@@ -390,6 +390,66 @@ test('a failed attempt shows its own screenshot and trace in the Attempts sectio
   await expect(page.getByRole('group', { name: /^Attempt \d+ attachments$/ })).toHaveCount(1);
 });
 
+const SAVED_CARD = `screen=failures&mode=light&test=${encodeURIComponent('synthetic::saved-card')}`;
+const PNG = { expected: 'data:image/png;base64,ZXhwZWN0ZWQ=', actual: 'data:image/png;base64,YWN0dWFs', diff: 'data:image/png;base64,ZGlmZg==' };
+const withSnapshots = (page: import('@playwright/test').Page, snapshots: object[]) =>
+  page.addInitScript((list) => {
+    let value: unknown;
+    Object.defineProperty(window, '__SMART_DATA__', {
+      configurable: true,
+      get: () => value,
+      set: (d: { tests: Array<{ testId: string; attachments: { snapshots?: object[] } }> }) => {
+        d.tests.find((t) => t.testId === 'synthetic::saved-card')!.attachments.snapshots = list;
+        value = d;
+      },
+    });
+  }, snapshots);
+
+test('a failed image assertion shows its diff, actual and expected images, one at a time or side by side', async ({ page }) => {
+  await withSnapshots(page, [{ name: 'banner.png', ...PNG }]);
+  await page.goto(url(SAVED_CARD));
+  const snapshot = page.getByRole('article', { name: 'Test detail' }).getByRole('figure', { name: 'banner.png' });
+  const tabs = snapshot.getByRole('tablist', { name: 'banner.png view' }).getByRole('tab');
+  const shown = () => snapshot.getByRole('button', { name: /^Open / }).evaluateAll((buttons) => buttons.map((b) => [b.getAttribute('aria-label'), b.querySelector('img')!.getAttribute('src')]));
+
+  await expect(tabs).toHaveText(['Diff', 'Actual', 'Expected', 'Side by side']);
+  await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true');
+  expect(await shown()).toEqual([['Open banner.png, diff', PNG.diff]]);
+  await tabs.nth(1).click();
+  await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
+  expect(await shown()).toEqual([['Open banner.png, actual', PNG.actual]]);
+  await tabs.nth(2).click();
+  await expect(tabs.nth(2)).toHaveAttribute('aria-selected', 'true');
+  expect(await shown()).toEqual([['Open banner.png, expected', PNG.expected]]);
+  await tabs.nth(3).click();
+  await expect(tabs.nth(3)).toHaveAttribute('aria-selected', 'true');
+  expect(await shown()).toEqual([
+    ['Open banner.png, expected', PNG.expected],
+    ['Open banner.png, actual', PNG.actual],
+  ]);
+
+  await snapshot.getByRole('button', { name: 'Open banner.png, actual' }).click();
+  await expect(page.getByRole('dialog', { name: 'banner.png, actual' }).getByRole('img')).toHaveAttribute('src', PNG.actual);
+});
+
+test('a snapshot with no baseline shows the actual image and no view switch', async ({ page }) => {
+  await withSnapshots(page, [{ name: 'new.png', actual: PNG.actual }]);
+  await page.goto(url(SAVED_CARD));
+  const snapshot = page.getByRole('article', { name: 'Test detail' }).getByRole('figure', { name: 'new.png' });
+
+  await expect(snapshot.getByRole('button', { name: 'Open new.png, actual' }).locator('img')).toHaveAttribute('src', PNG.actual);
+  await expect(snapshot.getByRole('tablist')).toHaveCount(0);
+});
+
+test('the gallery shows one tile for a snapshot, with its diff image', async ({ page }) => {
+  await withSnapshots(page, [{ name: 'banner.png', ...PNG }]);
+  await page.goto(url('screen=gallery&mode=light'));
+  const tile = page.getByRole('button', { name: /^Open snapshot banner\.png for pays with a saved card/ });
+
+  await expect(tile.locator('img')).toHaveAttribute('src', PNG.diff);
+  await expect(page.locator(`img[src="${PNG.actual}"], img[src="${PNG.expected}"]`)).toHaveCount(0);
+});
+
 const withAttemptDiff = (page: import('@playwright/test').Page, attemptDiff: object) =>
   page.addInitScript((diff) => {
     let value: unknown;
@@ -599,6 +659,63 @@ test('metadata columns line up under their headers, and a test without values ha
     expect(cell!.x).toBe(head!.x);
     expect(cell!.width).toBe(head!.width);
   }
+});
+
+test('a known failure cluster is labelled in the list, the top bar, Insights and the detail, and signal:known finds its tests', async ({ page }) => {
+  await page.addInitScript(() => {
+    let value: unknown;
+    type Data = { tests: Array<{ testId: string; signals: string[]; known?: object }>; clusters: Array<{ testIds: string[]; known?: object }> };
+    Object.defineProperty(window, '__SMART_DATA__', {
+      configurable: true,
+      get: () => value,
+      set: (d: Data) => {
+        const known = { ticket: 'QA-7', reason: 'payments sandbox is down', expiresAt: '2999-01-01' };
+        d.clusters[0].known = known;
+        for (const t of d.tests.filter((t) => d.clusters[0].testIds.includes(t.testId))) Object.assign(t, { known, signals: [...t.signals, 'known'] });
+        value = d;
+      },
+    });
+  });
+  await page.goto(url('screen=failures&mode=light'));
+  const tree = page.getByRole('tree', { name: 'Failures' });
+  await expect(tree.locator('.group__meta')).toHaveText(['assertion', 'locator', 'locator', 'locator', 'locator', 'locator · Known · QA-7', 'assertion']);
+  await expect(tree.locator('.group', { has: page.locator('.group__meta', { hasText: 'Known' }) }).locator('.group__count')).toHaveText('2');
+  await expect(page.getByLabel('Run result')).toContainText('14 failed, 2 known');
+
+  await page.goto(url('mode=light', `#/q/failures?q=${encodeURIComponent('signal:known')}`));
+  await expect(page.locator('.pane__count')).toHaveText('2');
+  await expect(tree.getByRole('treeitem').locator('.signal')).toHaveText(['Known', 'Known']);
+  await tree.getByRole('treeitem', { level: 2 }).first().click();
+  const label = page.getByRole('article', { name: 'Test detail' }).locator('.signal', { hasText: 'Known' });
+  await expect(label).toHaveText('Known failure · QA-7');
+  await expect(label).toHaveAttribute('title', 'payments sandbox is down. Expires 2999-01-01');
+
+  await page.goto(url('screen=insights&mode=light'));
+  const clusters = page.locator('.panel', { has: page.getByRole('heading', { name: 'Failure clusters' }) });
+  await expect(clusters.locator('.lines__item').first().locator('.signal')).toHaveText(['Recurring, 4 runs', 'Known']);
+  await expect(clusters.locator('.panel__meta')).toHaveText('7 clusters, 1 known');
+});
+
+test('Copy known-failure entry copies an entry for the cluster of the selected test', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto(url('screen=failures&mode=light'));
+  await page.getByRole('button', { name: 'Copy known-failure entry' }).click();
+  await expect(page.getByRole('status')).toHaveText('Known-failure entry copied');
+  const clusterId = await page.evaluate(() => {
+    const d = (window as unknown as { __SMART_DATA__: { tests: Array<{ title: string; clusterId?: string }> } }).__SMART_DATA__;
+    return d.tests.find((t) => t.title.startsWith('pays with a saved card'))!.clusterId;
+  });
+  expect(clusterId).toMatch(/\S/);
+  expect(JSON.parse(await page.evaluate(() => navigator.clipboard.readText()))).toEqual({ clusterId, ticket: '', reason: '' });
+});
+
+test('category: filters the list, and grouping by category shows the groups', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 4000 });
+  await page.goto(url('mode=light', '#/q/all?q=category%3Alocator'));
+  await expect(page.locator('.pane__count')).toHaveText('11');
+  await page.goto(url('mode=light', '#/q/failures?g=category'));
+  await expect(page.locator('.group__label')).toHaveText(['assertion', 'locator']);
+  await expect(page.locator('.group__count')).toHaveText(['3', '11']);
 });
 
 const withCustomAttachments = (page: import('@playwright/test').Page, custom: object[]) =>

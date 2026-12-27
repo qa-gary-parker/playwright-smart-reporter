@@ -1,5 +1,5 @@
 import type { ReportData, ReportTest } from '../../report-data/schema';
-import type { ClusterTracking, CommitRange } from '../../types';
+import type { ClusterTracking, CommitRange, KnownFailure } from '../../types';
 import { isFailedTest } from '../../utils/flakiness';
 import { computeRunStats } from '../../utils/run-stats';
 import type { TestStatus } from '../components';
@@ -71,6 +71,10 @@ export function commitsLabel(c: CommitRange): { text: string; title: string } {
   const to = c.firstFailed.commit;
   if (from === to) return { text: 'no code change', title: `No code change: last passed and first failed at ${to}` };
   return from ? { text: `${from}..${to}`, title: `Last passed at ${from}, first failed at ${to}` } : { text: to, title: `First failed at ${to}` };
+}
+
+export function knownTitle(k: KnownFailure): string | undefined {
+  return [k.reason, k.expiresAt && `Expires ${k.expiresAt}`].filter(Boolean).join('. ') || undefined;
 }
 
 export function clusterLabel(t: ClusterTracking): { text: string; title?: string } {

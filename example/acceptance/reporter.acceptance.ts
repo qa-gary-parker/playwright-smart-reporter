@@ -32,6 +32,11 @@ function reportData(html: string): ReportData {
   return JSON.parse(html.slice(start, html.indexOf(';</script>', start)));
 }
 
+function cspSafeData(out: string): ReportData {
+  const js = fs.readFileSync(path.join(out, 'smart-report-data.js'), 'utf8');
+  return JSON.parse(js.slice('window.__SMART_DATA__='.length, js.lastIndexOf(';')));
+}
+
 beforeAll(() => {
   if (!fs.existsSync(path.join(ROOT, 'dist/smart-reporter.js'))) throw new Error('dist/ is missing: run `npm run build` first');
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'smart-acceptance-'));
@@ -351,6 +356,42 @@ describe('AI analysis', () => {
   }, 60_000);
 });
 
+describe('known failures', () => {
+  it('leaves known clusters out of the gate, and the reporter and both gate CLIs give the same rule lines', () => {
+    const out = path.join(tmp, 'known-failures');
+    const qualityGates = { maxFailures: 0, minPassRate: 100, excludeKnownFailures: true };
+    const run = (knownFailures?: { file: string }) => {
+      const res = runSuite(out, { exportJson: true, qualityGates, knownFailures }, ['--retries=0'], 'test', { ACCEPTANCE_MATCH: 'cluster.fixtures.ts' });
+      return res.output.split('\n').filter((l) => /^ {2}[✓✗○] /.test(l));
+    };
+    const cli = (bin: string, ...args: string[]) => {
+      const res = spawnSync(process.execPath, [path.join(ROOT, 'dist/bin', bin), ...args], { cwd: out, encoding: 'utf8' });
+      return { status: res.status, lines: res.stdout.split('\n').filter((l) => /^ {2}[✓✗○] /.test(l)) };
+    };
+    const config = path.join(tmp, 'known-gates.json');
+    fs.writeFileSync(config, JSON.stringify(qualityGates));
+    const data = path.join(out, 'smart-report-data.json');
+
+    expect(run()).toEqual(['  ✗ Max failures         4 ≤ 0', '  ✗ Min pass rate        33.3% ≥ 100%']);
+    const ids = JSON.parse(fs.readFileSync(data, 'utf8')).failureClusters.map((c: { id: string }) => c.id);
+    expect(ids).toHaveLength(3);
+
+    fs.writeFileSync(path.join(out, '.smart-known-failures.json'), JSON.stringify({ entries: ids.map((clusterId: string) => ({ clusterId, ticket: 'QA-7' })) }));
+    const allKnown = ['  ✓ Max failures         0 (4 known excluded) ≤ 0', '  ✓ Min pass rate        100% (4 known excluded) ≥ 100%'];
+    expect(run()).toEqual(allKnown);
+    expect(cli('gate.js', '--input', data, '--config', config)).toEqual({ status: 0, lines: allKnown });
+    expect(cli('cli.js', 'gate', '--data', data, '--config', config)).toEqual({ status: 0, lines: allKnown });
+
+    // The cart cluster, with two tests, is not known
+    const some = path.join(out, 'known-some.json');
+    fs.writeFileSync(some, JSON.stringify({ entries: ids.slice(0, 2).map((clusterId: string) => ({ clusterId })) }));
+    const someKnown = ['  ✗ Max failures         2 (2 known excluded) ≤ 0', '  ✗ Min pass rate        50% (2 known excluded) ≥ 100%'];
+    expect(cli('gate.js', '--input', data, '--config', config, '--known-failures', some)).toEqual({ status: 1, lines: someKnown });
+    expect(cli('cli.js', 'gate', '--data', data, '--config', config, '--known-failures', some)).toEqual({ status: 1, lines: someKnown });
+    expect(run({ file: 'known-some.json' })).toEqual(someKnown);
+  }, 120_000);
+});
+
 describe('failure clustering', () => {
   it('splits timeouts by locator, merges failures that differ only in numbers, and keeps ids across runs', () => {
     const clusters = (out: string) => {
@@ -490,10 +531,6 @@ describe('failed attempts', () => {
     runSuite(out, options, ['--grep', grep], 'test', { ACCEPTANCE_MATCH: 'attempts.fixtures.ts' });
     return out;
   };
-  const cspSafeData = (out: string): ReportData => {
-    const js = fs.readFileSync(path.join(out, 'smart-report-data.js'), 'utf8');
-    return JSON.parse(js.slice('window.__SMART_DATA__='.length, js.lastIndexOf(';')));
-  };
   const outputFiles = (out: string) =>
     (fs.readdirSync(out, { recursive: true }) as string[])
       .filter((f) => !f.startsWith('test-results') && fs.statSync(path.join(out, f)).isFile())
@@ -609,6 +646,128 @@ describe('failed attempts', () => {
   });
 });
 
+describe('onEnd hook', () => {
+  const marker = (out: string) => JSON.parse(fs.readFileSync(path.join(out, 'on-end.json'), 'utf8'));
+
+  it('gets the report and each enabled export, after they and the history are written', () => {
+    const out = path.join(tmp, 'on-end');
+    const options = { exportJson: true, exportFailures: true, exportJunit: true, exportCtrf: true, exportMetrics: true, exportPdf: true, assetMode: 'external' };
+    const run = runSuite(out, options, ['--grep', 'passes$'], 'test', { ACCEPTANCE_ON_END: path.join(out, 'on-end.json') });
+
+    expect(run.status).toBe(0);
+    expect(marker(out)).toEqual({
+      tests: ['passes'],
+      reportPath: path.join(out, 'smart-report.html'),
+      historyWritten: true,
+      files: [
+        'smart-report-ctrf.json',
+        'smart-report-dark.pdf',
+        'smart-report-data.js',
+        'smart-report-data.json',
+        'smart-report-failures.json',
+        'smart-report-junit.xml',
+        'smart-report-metrics.otlp.json',
+        'smart-report-metrics.prom',
+        'smart-report-minimal.pdf',
+        'smart-report.html',
+        'smart-report.pdf',
+      ].map((f) => [f, true]),
+    });
+  });
+
+  it('prints one warning when the hook throws, and the breached gate still fails the run', () => {
+    const out = path.join(tmp, 'on-end-throw');
+    const env = { ACCEPTANCE_ON_END: path.join(out, 'on-end.json'), ACCEPTANCE_ON_END_THROW: '1' };
+    const run = runSuite(out, { qualityGates: { minPassRate: 101 } }, ['--grep', 'passes$'], 'test', env);
+
+    expect(marker(out).gate).toBe(false);
+    expect(run.output.match(/onEnd failed/g)).toHaveLength(1);
+    expect(run.output).toContain('hook broke');
+    expect(run.output).not.toContain('Error in reporter');
+    expect(run.output).toContain('Quality Gates');
+    expect(run.status).toBe(1);
+  });
+
+  it('waits for a hook that nothing else keeps Node alive for, and the breached gate still fails the run', () => {
+    const out = path.join(tmp, 'on-end-unref');
+    const env = { ACCEPTANCE_ON_END: path.join(out, 'on-end.json'), ACCEPTANCE_ON_END_UNREF: '1' };
+    const run = runSuite(out, { qualityGates: { minPassRate: 101 } }, ['--grep', 'passes$'], 'test', env);
+
+    expect(marker(out).gate).toBe(false);
+    expect(run.output).toContain('Quality Gates');
+    expect(run.status).toBe(1);
+  });
+
+  it('gets no report path and no files when the report could not be written', () => {
+    const out = path.join(tmp, 'on-end-blocked');
+    fs.mkdirSync(out, { recursive: true });
+    fs.writeFileSync(path.join(out, 'not-a-folder'), '');
+    const options = { outputFile: path.join(out, 'not-a-folder', 'smart-report.html'), exportJson: true };
+    runSuite(out, options, ['--grep', 'passes$'], 'test', { ACCEPTANCE_ON_END: path.join(out, 'on-end.json') });
+
+    expect(marker(out)).toEqual({ tests: ['passes'], files: [], historyWritten: true });
+  });
+
+  it('runs once for a sharded run, in the merge process', () => {
+    const blobs = path.join(tmp, 'on-end-blobs');
+    const out = path.join(tmp, 'on-end-merged');
+    runSuite(path.join(tmp, 'on-end-shard'), {}, ['--reporter=blob', '--grep', 'passes$'], 'test', { PLAYWRIGHT_BLOB_OUTPUT_DIR: blobs });
+    const merge = runSuite(out, {}, [blobs], 'merge-reports', { ACCEPTANCE_ON_END: path.join(out, 'on-end.json'), ACCEPTANCE_ON_END_THROW: '1' });
+
+    expect(marker(out).tests).toEqual(['passes']);
+    expect(merge.output.match(/onEnd failed/g)).toHaveLength(1);
+    expect(merge.status).toBe(0);
+  });
+});
+
+describe('image snapshots', () => {
+  const uri = (base64: string) => `data:image/png;base64,${base64}`;
+  const run = (name: string, options: object, grep: string) => {
+    const out = path.join(tmp, name);
+    runSuite(out, options, ['--grep', grep], 'test', { ACCEPTANCE_MATCH: 'snapshot.fixtures.ts' });
+    return out;
+  };
+  // The oracle: the baseline in the repo, and the actual and diff images Playwright wrote for the first attempt.
+  const BASELINE = fs.readFileSync(path.join(__dirname, 'snapshot.fixtures.ts-snapshots/banner.png')).toString('base64');
+  const written = (out: string, file: string) => {
+    const [dir] = fs.readdirSync(path.join(out, 'test-results')).filter((d) => d.startsWith('snapshot.fixtures.ts-')).sort();
+    return fs.readFileSync(path.join(out, 'test-results', dir, file)).toString('base64');
+  };
+
+  it('groups the expected, actual and diff images of a failed image assertion, apart from the screenshots', () => {
+    const out = run('snapshot', {}, 'every time');
+    const [test] = reportData(fs.readFileSync(path.join(out, 'smart-report.html'), 'utf8')).tests;
+    const actual = written(out, 'banner-actual.png');
+
+    expect(actual).not.toBe(BASELINE);
+    expect(test.attachments?.snapshots).toEqual([{ name: 'banner.png', expected: uri(BASELINE), actual: uri(actual), diff: uri(written(out, 'banner-diff.png')) }]);
+    expect(test.attachments?.screenshots).toEqual([uri(actual)]);
+  });
+
+  it('with cspSafe, writes the three images to files and links them', () => {
+    const out = run('snapshot-csp', { cspSafe: true }, 'every time');
+    const [test] = cspSafeData(out).tests;
+    const [snapshot] = test.attachments?.snapshots ?? [];
+    const linked = (file?: string) => fs.readFileSync(path.join(out, file!)).toString('base64');
+
+    expect(test.attachments?.screenshots).toEqual(['smart-report-screenshot-1.png']);
+    expect(snapshot).toEqual({ name: 'banner.png', expected: 'smart-report-screenshot-2.png', actual: 'smart-report-screenshot-3.png', diff: 'smart-report-screenshot-4.png' });
+    expect([linked(snapshot.expected), linked(snapshot.actual), linked(snapshot.diff)]).toEqual([BASELINE, written(out, 'banner-actual.png'), written(out, 'banner-diff.png')]);
+    expect(fs.readdirSync(out).filter((f) => f.includes('screenshot'))).toHaveLength(4);
+  });
+
+  it('keeps the snapshot of an attempt that failed before the retry passed', () => {
+    const out = run('snapshot-flaky', { cspSafe: true }, 'differs from the baseline once');
+    const [test] = cspSafeData(out).tests;
+    const [snapshot] = test.attempts?.[0].attachments?.snapshots ?? [];
+
+    expect(test.outcome).toBe('flaky');
+    expect(snapshot).toEqual({ name: 'banner.png', expected: 'smart-report-screenshot-1.png', actual: 'smart-report-screenshot-2.png', diff: 'smart-report-screenshot-3.png' });
+    expect(fs.readFileSync(path.join(out, snapshot.actual!)).toString('base64')).toBe(written(out, 'banner-actual.png'));
+    expect(test.attachments).toEqual({ screenshots: [], videos: [], traces: [], custom: [] });
+  });
+});
+
 describe('merge-reports', () => {
   it('reports the duration of the tests, not of the merge', () => {
     const blobs = path.join(tmp, 'blobs');
@@ -704,5 +863,16 @@ describe('redact', () => {
     expect(run.status).toBe(1);
     expect(run.output).toContain('redact.patterns[0] "" matches an empty string');
     expect(fs.existsSync(path.join(out, 'pw.json'))).toBe(false);
+  });
+});
+
+describe('failure categories', () => {
+  it('names each failed test and cluster in the report data and JSON export', () => {
+    const out = path.join(tmp, 'categories');
+    runSuite(out, { exportJson: true }, ['--retries=0'], 'test', { ACCEPTANCE_MATCH: 'cluster.fixtures.ts' });
+    const json = JSON.parse(fs.readFileSync(path.join(out, 'smart-report-data.json'), 'utf8'));
+    expect(json.failureClusters.map((c: { category?: string }) => c.category)).toEqual(['locator', 'locator', 'assertion']);
+    const data = reportData(fs.readFileSync(path.join(out, 'smart-report.html'), 'utf8'));
+    expect(data.tests.filter((t) => t.status !== 'passed').map((t) => t.category)).toEqual(['locator', 'locator', 'assertion', 'assertion']);
   });
 });

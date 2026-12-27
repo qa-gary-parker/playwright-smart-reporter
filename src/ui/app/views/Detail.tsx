@@ -13,9 +13,10 @@ import {
   Sparkline,
   StatusGlyph,
   statusLabel,
+  Tabs,
   type TestStatus,
 } from '../../components';
-import { commitsLabel, displayStatus, fileHref, formatDate, formatDuration, isFailing, location, plural, titlePath, type ReportTest } from '../data';
+import { commitsLabel, displayStatus, fileHref, formatDate, formatDuration, isFailing, knownTitle, location, plural, titlePath, type ReportTest } from '../data';
 import { failingStepIndex, failureSummary, parseExpectation, parseSnippet, requestFailed, timelineOf } from '../detail-model';
 import { MIN_SAMPLE_RUNS } from '../../../utils/stats';
 import { data, multiProject, navigate, route, sectionState, setSection, showToast } from '../store';
@@ -24,7 +25,7 @@ import { Lightbox, type MediaItem } from './Lightbox';
 import { Violations } from './Accessibility';
 import { Markdown } from './Markdown';
 import { CausalTimeline } from './Timeline';
-import type { CommitRange } from '../../../types';
+import type { CommitRange, SnapshotAttachment } from '../../../types';
 
 const SIGNAL_LABEL: Record<string, string> = {
   'new-failure': 'New failure',
@@ -128,6 +129,7 @@ function Attempts({ t }: { t: ReportTest }) {
             {a.error && <span class="attempts__error mono">{a.error.split('\n')[0]}</span>}
             {a.attachments && (
               <div class="attempts__evidence" role="group" aria-label={`Attempt ${a.retry + 1} attachments`}>
+                {a.attachments.snapshots?.map((s) => <Snapshot s={s} />)}
                 <Attachments att={a.attachments} />
               </div>
             )}
@@ -315,6 +317,40 @@ function Attachments({ att }: { att?: Partial<NonNullable<ReportTest['attachment
   );
 }
 
+const SNAPSHOT_VIEWS = [
+  { id: 'diff', label: 'Diff', roles: ['diff'] },
+  { id: 'actual', label: 'Actual', roles: ['actual'] },
+  { id: 'expected', label: 'Expected', roles: ['expected'] },
+  { id: 'side', label: 'Side by side', roles: ['expected', 'actual'] },
+] as const;
+
+function Snapshot({ s }: { s: SnapshotAttachment }) {
+  const views = SNAPSHOT_VIEWS.filter((v) => v.roles.every((role) => s[role]));
+  const [view, setView] = useState<string>('diff');
+  const [index, setIndex] = useState<number | null>(null);
+  // A snapshot may have no diff image.
+  const current = views.find((v) => v.id === view) ?? views[0];
+  if (!current) return null;
+  const media: MediaItem[] = current.roles.map((role) => ({ kind: 'image', src: fileHref(s[role]!), caption: `${s.name}, ${role}` }));
+  return (
+    <figure class="snapshot" aria-label={s.name}>
+      <figcaption class="snapshot__head">
+        <span class="mono">{s.name}</span>
+        {views.length > 1 && <Tabs label={`${s.name} view`} value={current.id} onChange={setView} tabs={views.map((v) => ({ id: v.id, label: v.label }))} />}
+      </figcaption>
+      <div class="snapshot__images">
+        {media.map((m, i) => (
+          <button type="button" class="snapshot__image" onClick={() => setIndex(i)} aria-label={`Open ${m.caption}`}>
+            <img src={m.src} alt="" loading="lazy" />
+            {media.length > 1 && <span>{current.roles[i]}</span>}
+          </button>
+        ))}
+      </div>
+      <Lightbox items={media} index={index} onIndex={setIndex} onClose={() => setIndex(null)} />
+    </figure>
+  );
+}
+
 function prettyJson(text: string): string {
   try {
     const value = JSON.parse(text);
@@ -404,7 +440,9 @@ export function Detail({ t, onBack, onStep }: { t: ReportTest; onBack?: () => vo
               <FilterToken name="owner" value={o} />
             </button>
           ))}
-          {t.signals.map((s) => (
+          {t.signals.map((s) => s === 'known' && t.known ? (
+            <span class="signal" title={knownTitle(t.known)}>{['Known failure', t.known.ticket].filter(Boolean).join(' · ')}</span>
+          ) : (
             <span class="signal">{SIGNAL_LABEL[s] ?? s}</span>
           ))}
           {t.commits && <Commits c={t.commits} />}
@@ -419,6 +457,11 @@ export function Detail({ t, onBack, onStep }: { t: ReportTest; onBack?: () => vo
             <Button size="sm" icon="copy" kbd="c" onClick={() => copyText(failureSummary(t, path, data.value.meta.ci), 'Failure summary copied')}>
               Copy failure summary
             </Button>
+            {t.clusterId && (
+              <Button size="sm" icon="copy" onClick={() => copyText(JSON.stringify({ clusterId: t.clusterId, ticket: '', reason: '' }, null, 2), 'Known-failure entry copied')}>
+                Copy known-failure entry
+              </Button>
+            )}
             {t.aiPrompt && (
               <Button size="sm" icon="bot" onClick={() => copyText(t.aiPrompt!, 'AI prompt copied')}>
                 Copy AI prompt
@@ -517,6 +560,13 @@ export function Detail({ t, onBack, onStep }: { t: ReportTest; onBack?: () => vo
               </li>
             ))}
           </ul>
+        </S>
+      )}
+      {!!t.attachments?.snapshots?.length && (
+        <S title="Snapshots" meta={plural(t.attachments.snapshots.length, 'snapshot')}>
+          {t.attachments.snapshots.map((s) => (
+            <Snapshot s={s} />
+          ))}
         </S>
       )}
       {attachmentCount(t) > 0 && (
