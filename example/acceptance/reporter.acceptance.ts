@@ -845,6 +845,11 @@ describe('redact', () => {
 
   it('with redact: true, masks the token in every file and keeps text that is not secret', () => {
     expect(outputs('redact-on', true)).toEqual(everyFile({ token: false, redacted: true, email: true, control: true }));
+    // A base64 body hides the token from the text search above.
+    const custom = reportData(fs.readFileSync(path.join(tmp, 'redact-on', 'smart-report.html'), 'utf8')).tests[0].attachments?.custom ?? [];
+    expect(custom.find((c) => c.name === 'request')).toEqual({
+      name: 'request', contentType: 'text/plain', text: 'sent [REDACTED]', body: Buffer.from('sent [REDACTED]').toString('base64'),
+    });
   });
 
   it('with redact.patterns, also masks what the patterns match', () => {

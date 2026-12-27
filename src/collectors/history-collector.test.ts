@@ -571,6 +571,16 @@ describe('HistoryCollector', () => {
       expect(fs.readdirSync(path.join(outputDir, 'history-runs')).sort()).toEqual(['run-3.json', 'run-4.json']);
     });
 
+    it('leaves the preview text of an attachment out of the drilldown snapshot', () => {
+      const custom = [{ name: 'notes', contentType: 'text/plain', body: 'aGk=', text: 'hi' }];
+      const result = createTestResult({ attachments: { screenshots: [], videos: [], traces: [], custom } });
+      runIn(outputDir, { runId: '1', enableHistoryDrilldown: true }, [result]);
+
+      const snapshot = JSON.parse(fs.readFileSync(path.join(outputDir, 'history-runs', 'run-1.json'), 'utf-8'));
+      expect(snapshot.tests[result.testId].attachments.custom).toEqual([{ name: 'notes', contentType: 'text/plain', body: 'aGk=' }]);
+      expect(custom[0].text).toBe('hi');
+    });
+
     it('with drilldown, deletes the snapshots of its runs that the index does not list, and leaves other files', () => {
       const snapshots = path.join(outputDir, 'history-runs');
       fs.mkdirSync(snapshots);

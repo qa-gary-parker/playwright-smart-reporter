@@ -97,7 +97,7 @@ The detail pane is in triage order. Sections that have no data are left out.
 | Network | Requests from the trace: method, status, path, duration. Failed requests are marked. |
 | Console | Console messages from the trace of the failed attempt |
 | Snapshots | One entry for each image that a failed `toHaveScreenshot` or `toMatchSnapshot` compared. **Diff**, **Actual**, **Expected** and **Side by side** select the image to show. Click an image to open it in the lightbox. A snapshot with no baseline shows only the actual image. For a flaky test, the snapshots of each earlier attempt are with that attempt. |
-| Attachments | Screenshots and videos (open in a lightbox), traces (Open or Download), custom attachments (download). Snapshot images are under Snapshots, not here, except the `-previous` image that `toHaveScreenshot` adds when the page does not become stable. |
+| Attachments | Screenshots and videos (open in a lightbox), traces (Open or Download), custom attachments (download). A `text/plain`, `text/markdown`, `text/csv` or `application/json` attachment of 64 KB or less, in UTF-8, also has a preview below the files: Markdown is rendered, JSON is pretty-printed when that changes no value, and the other types show as text. The report file holds the preview text, also for an attachment made with `path`. Snapshot images are under Snapshots, not here, except the `-previous` image that `toHaveScreenshot` adds when the page does not become stable. |
 | History | Outcome strip for recent runs, pass count, median duration of passing runs, flakiness with its 95% interval and run count (or "insufficient history" below 5 runs), grade, duration sparkline |
 | Accessibility | axe-core violations for this test |
 | Annotations | Each annotation's type and description |
@@ -1422,13 +1422,15 @@ The reporter redacts these fields of each test when the test ends:
 - The failure timeline: step titles, request URLs, console messages and the first-anomaly summary.
 - Network log URLs.
 - String values from `setMetadata()`.
+- The preview text of an attachment, with the same rules: a value in a CSV column or a Markdown table that no rule matches stays as it is. For an attachment made with `body`, the download in the report gets the same redacted text. A redacted JSON or CSV download can stop being valid, because `[REDACTED]` replaces the value as text.
 - The request URLs and console messages of the attempt comparison.
 
 Every output is built from these fields. So the HTML report, the JSON, JUnit and CTRF exports, the PDF, `test-history.json` and its run files, the `history-runs/` snapshots, the failure bundle, the live results file and the AI prompts get the redacted text.
 
 These are not redacted:
 
-- Trace zips, screenshots, videos and other attachments, including base64 attachments in the report.
+- Trace zips, screenshots, videos and other attachment files. The download link of a `path` attachment opens the original file, also when its preview is redacted.
+- Base64 attachments in the report that have no preview.
 - Test titles, test ids, file paths and annotations.
 - Network request bodies and accessibility results.
 - Files and history snapshots that earlier runs wrote without `redact`.

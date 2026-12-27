@@ -717,3 +717,63 @@ test('category: filters the list, and grouping by category shows the groups', as
   await expect(page.locator('.group__label')).toHaveText(['assertion', 'locator']);
   await expect(page.locator('.group__count')).toHaveText(['3', '11']);
 });
+
+const withCustomAttachments = (page: import('@playwright/test').Page, custom: object[]) =>
+  page.addInitScript((list) => {
+    let value: unknown;
+    Object.defineProperty(window, '__SMART_DATA__', {
+      configurable: true,
+      get: () => value,
+      set: (d: { tests: Array<{ testId: string; attachments?: { custom: object[] } }> }) => {
+        d.tests.find((t) => t.testId === 'synthetic::saved-card')!.attachments!.custom = list;
+        value = d;
+      },
+    });
+  }, custom);
+
+test('a text attachment opens as a preview: Markdown renders, a script in it stays text, and JSON is pretty-printed when that changes no value', async ({ page }) => {
+  const b64 = (s: string) => Buffer.from(s).toString('base64');
+  const markdown = '# Run notes\r\n\r\n- first item\r\n- second item\r\n\r\n<script>window.__injected = true</script>';
+  const lossy = '{"id":12345678901234567890,"rate":1.0}';
+  await withCustomAttachments(page, [
+    { name: 'notes.md', contentType: 'text/markdown', body: b64(markdown), text: markdown },
+    { name: 'response.json', contentType: 'application/json; charset=utf-8', body: b64('{"id":7,"tags":["a"]}'), text: '{"id":7,"tags":["a"]}' },
+    { name: 'rows.csv', contentType: 'text/csv', path: './rows.csv', text: 'id,name\n1,**Ada**' },
+    { name: 'ids.json', contentType: 'application/json', path: './ids.json', text: lossy },
+  ]);
+  await page.goto(url('mode=light', `#/q/failures?test=${encodeURIComponent('synthetic::saved-card')}`));
+  const previews = page.locator('.attachments .preview');
+  await expect(previews.locator('summary')).toHaveText(['notes.md', 'response.json', 'rows.csv', 'ids.json']);
+  await expect(previews.locator('.md, pre')).toHaveCount(0);
+
+  await previews.nth(0).locator('summary').click();
+  await expect(previews.nth(0).locator('.md__heading')).toHaveText('Run notes');
+  await expect(previews.nth(0).getByRole('listitem')).toHaveText(['first item', 'second item']);
+  await expect(previews.nth(0).locator('.md')).toContainText('<script>window.__injected = true</script>');
+  expect(await previews.nth(0).locator('script').count()).toBe(0);
+  expect(await page.evaluate(() => (window as { __injected?: boolean }).__injected)).toBeUndefined();
+
+  await previews.nth(1).locator('summary').click();
+  expect(await previews.nth(1).locator('pre').textContent()).toBe('{\n  "id": 7,\n  "tags": [\n    "a"\n  ]\n}');
+
+  await previews.nth(2).locator('summary').click();
+  expect(await previews.nth(2).locator('pre').textContent()).toBe('id,name\n1,**Ada**');
+
+  await previews.nth(3).locator('summary').click();
+  expect(await previews.nth(3).locator('pre').textContent()).toBe(lossy);
+});
+
+test('an attachment without text keeps the download link and shows no preview', async ({ page }) => {
+  await withCustomAttachments(page, [
+    { name: 'bundle.zip', contentType: 'application/zip', body: 'UEsDBA==' },
+    { name: 'big.log', contentType: 'text/plain', path: './logs/big.log' },
+  ]);
+  await page.goto(url('mode=light', `#/q/failures?test=${encodeURIComponent('synthetic::saved-card')}`));
+  const links = page.locator('.attachments a.thumb');
+  await expect(links).toHaveText(['bundle.zip', 'big.log']);
+  expect(await links.evaluateAll((els) => els.map((a) => [a.getAttribute('href'), a.getAttribute('download')]))).toEqual([
+    ['data:application/zip;base64,UEsDBA==', 'bundle.zip'],
+    ['./logs/big.log', 'big.log'],
+  ]);
+  await expect(page.locator('.attachments .preview')).toHaveCount(0);
+});

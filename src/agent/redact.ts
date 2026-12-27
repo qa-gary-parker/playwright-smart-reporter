@@ -109,6 +109,14 @@ export function redactTestResult(r: TestResultData, redact: (text: string) => st
   if (r.metadata) {
     r.metadata = Object.fromEntries(Object.entries(r.metadata).map(([key, value]) => [key, typeof value === 'string' ? redact(value) : value]));
   }
+  for (const attachment of r.attachments?.custom ?? []) {
+    if (attachment.text === undefined) continue;
+    const text = redact(attachment.text);
+    if (text === attachment.text) continue;
+    attachment.text = text;
+    // The body is the download of the same content; left as is, it would carry the secret in base64.
+    if (attachment.body !== undefined) attachment.body = Buffer.from(text).toString('base64');
+  }
   if (r.timeline) {
     const { lanes, firstAnomaly } = r.timeline;
     for (const step of lanes.steps) step.title = redact(step.title);

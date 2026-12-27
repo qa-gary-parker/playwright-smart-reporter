@@ -204,4 +204,20 @@ describe('redactTestResult', () => {
 
     expect(actual).toEqual({ ...result(R), testId: `a.spec.ts::uses ${secret}`, title: `uses ${secret}` });
   });
+
+  it('redacts the text of an attachment and its body, and leaves an attachment without a secret exact', () => {
+    const b64 = (s: string) => Buffer.from(s).toString('base64');
+    const attachments = (s: string) => ({
+      screenshots: [], videos: [], traces: [],
+      custom: [
+        { name: 'response', contentType: 'application/json', body: b64(`{"note":"${s}"}`), text: `{"note":"${s}"}` },
+        { name: 'log', contentType: 'text/plain', path: 'run.log', text: `sent ${s}` },
+        { name: 'clean', contentType: 'text/plain', body: b64('nothing here'), text: 'nothing here' },
+      ],
+    });
+    const actual = { ...result('x'), attachments: attachments(secret) };
+    redactTestResult(actual, createRedactor({ MY_API_TOKEN: secret }).string);
+
+    expect(actual.attachments).toEqual(attachments(R));
+  });
 });
