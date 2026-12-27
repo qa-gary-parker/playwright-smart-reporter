@@ -92,7 +92,7 @@ const SNAPSHOT_MESSAGE = /^(?:Error: )?(?:A snapshot doesn't exist at|(?:Screens
 const EXPECT_LINE = /^(?:Error: )?expect(?:\.\w+)?\(.*/m;
 // Hook, fixture, teardown and modifier timeouts.
 const RUNNER_TIMEOUT = /(?:hook|modifier|Worker teardown) timeout of \d+ms|Fixture "[^"\n]*" timeout of \d+ms|exceeded the test timeout of \d+ms/;
-const INFRASTRUCTURE = /has been closed|browserType\.(?:launch|connect)|Executable doesn't exist|worker process exited|(?:Target|Page) crashed/;
+const INFRASTRUCTURE = /(?:[Pp]age|[Cc]ontext|[Bb]rowser) has been closed|browserType\.(?:launch|connect)|Executable doesn't exist|worker process exited|(?:Target|Page) crashed/;
 const NETWORK = /net::ERR_|NS_ERROR_|ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|fetch failed|socket hang up/;
 const NAVIGATION = /\b(?:page|frame)\.(?:goto|reload|goBack|goForward|waitForURL|waitForNavigation)\b/;
 
@@ -104,7 +104,7 @@ export function categorizeFailure(error: string): FailureCategory {
   if (SNAPSHOT.test(firstLine) || SNAPSHOT.test(expectLine) || SNAPSHOT_MESSAGE.test(head)) return 'snapshot';
   if (head.includes('strict mode violation')) return 'locator';
   // An assertion comes before the text rules: its received value can hold any of them.
-  if (MATCHER.test(firstLine) || MATCHER.test(expectLine) || (/^Expected\b/m.test(head) && /^Received\b/m.test(head))) {
+  if (MATCHER.test(firstLine) || MATCHER.test(expectLine) || /^AssertionError\b/.test(firstLine) || (/^Expected\b/m.test(head) && /^Received\b/m.test(head))) {
     return head.includes('element(s) not found') ? 'locator' : 'assertion';
   }
   if (INFRASTRUCTURE.test(head)) return 'infrastructure';

@@ -44,6 +44,10 @@ const CASES: Array<[string, string]> = [
   ['other', "Error: upload rejected: A snapshot doesn't exist at the server"],
   ['other', 'Error: retry later\n\nsee the expect(received).toBeTruthy() call'],
   ['other', 'Error: payment declined'],
+  ['other', 'Error: Account has been closed'],
+  ['infrastructure', 'Error: browserContext.newPage: Target page, context or browser has been closed'],
+  ['infrastructure', 'Error: page.goto: Browser has been closed'],
+  ['assertion', 'AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\n1 !== 2'],
   ['other', ''],
 ];
 

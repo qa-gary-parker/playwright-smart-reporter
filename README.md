@@ -290,7 +290,7 @@ The cluster id is the first 16 hex characters of a SHA-256 of the fingerprint. T
 
 #### Failure categories
 
-Each cluster and each failed test has one category: `assertion`, `timeout`, `locator`, `navigation`, `network`, `snapshot`, `test-code`, `infrastructure`, or `other`. The rules read the error text and do not use AI. The category is in the report, the JSON export, the failure bundle and new-cluster GitHub issues. It is not part of the cluster id.
+With failure clustering on (the default), each cluster and each failed test has one category: `assertion`, `timeout`, `locator`, `navigation`, `network`, `snapshot`, `test-code`, `infrastructure`, or `other`. The rules read the error text and do not use AI. The category is in the report, the JSON export, the failure bundle and new-cluster GitHub issues. It is not part of the cluster id.
 
 #### Clusters across runs
 
