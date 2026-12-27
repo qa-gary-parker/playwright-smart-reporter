@@ -1015,10 +1015,14 @@ class SmartReporter implements Reporter {
 
     // The hook gets copies: the notifications and the gate status below read the same objects
     if (this.options.onEnd) {
+      // Without a live timer, Node exits with status 0 while a hook waits on something that does not keep it alive
+      const keepAlive = setInterval(() => {}, 60_000);
       try {
         await this.options.onEnd(structuredClone(reportData), structuredClone({ reportPath: reportWritten ? outputPath : undefined, files, gate: qualityGateResult }));
       } catch (err) {
         console.warn('⚠️  onEnd failed:', err);
+      } finally {
+        clearInterval(keepAlive);
       }
     }
 

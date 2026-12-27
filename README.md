@@ -1323,29 +1323,30 @@ reporter: [
 
 ### Running Code After the Report
 
-`onEnd` is a function that the reporter calls after it writes the report, the exports and the history. Use it to upload files or to send the results to another tool. The function can be async.
+`onEnd` is a function that the reporter calls after it writes the report, the exports and the history. Use it to send the results or the export files to another tool. The function can be async.
 
 ```ts
 import type { ReportData } from 'playwright-smart-reporter';
 
 reporter: [
   ['playwright-smart-reporter', {
-    exportJson: true,
-    onEnd: async (data: ReportData, info) => {
-      if (data.summary.failed > 0) await uploadToBucket(info.files);
+    exportJunit: true,
+    onEnd: async (data: ReportData, info: { files: string[] }) => {
+      if (data.summary.failed > 0) await sendToTracker(info.files.filter((f) => f.endsWith('-junit.xml')));
     },
   }],
 ],
 ```
 
-- `data` is the report data from before `onData`. With [`redact`](#redacting-report-files) on, it is already redacted.
+- `data` is the report data from before `onData`. With [`redact`](#redacting-report-files) on, it has the same redaction as the report files.
 - `info.reportPath` is the HTML report. It is not set when the reporter could not write the report.
-- `info.files` lists the absolute paths of the report files and of each export that was written: JSON, failure bundle, JUnit, CTRF, metrics and PDF.
-- `info.gate` is the quality gate result. It is not set when `qualityGates` is not set.
+- `info.files` lists the absolute paths of the HTML report, its data file and each export that was written: JSON, failure bundle, JUnit, CTRF, metrics and PDF. It does not list the trace files in `traces/` or the screenshot files that `cspSafe` writes. To publish the report, upload its folder.
+- `info.gate` is the quality gate result. It is not set when `qualityGates` is not set, or when the gate evaluation failed.
 - The hook runs before the notifications. It cannot change the notifications, the gate result or the run status: it gets copies, and the reporter ignores what it returns.
 - If the function throws, the reporter logs a warning and continues.
 - The reporter waits for the function with no time limit. A function that never finishes holds the run.
 - With `merge-reports`, the hook runs one time, in the merge process.
+- The hook also runs for `playwright test --list`, as the report does. Every test is then skipped.
 
 ### Redacting Report Files
 

@@ -651,6 +651,16 @@ describe('onEnd hook', () => {
     expect(run.status).toBe(1);
   });
 
+  it('waits for a hook that nothing else keeps Node alive for, and the breached gate still fails the run', () => {
+    const out = path.join(tmp, 'on-end-unref');
+    const env = { ACCEPTANCE_ON_END: path.join(out, 'on-end.json'), ACCEPTANCE_ON_END_UNREF: '1' };
+    const run = runSuite(out, { qualityGates: { minPassRate: 101 } }, ['--grep', 'passes$'], 'test', env);
+
+    expect(marker(out).gate).toBe(false);
+    expect(run.output).toContain('Quality Gates');
+    expect(run.status).toBe(1);
+  });
+
   it('gets no report path and no files when the report could not be written', () => {
     const out = path.join(tmp, 'on-end-blocked');
     fs.mkdirSync(out, { recursive: true });

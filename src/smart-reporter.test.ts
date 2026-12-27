@@ -488,8 +488,10 @@ describe('onEnd hook', () => {
     ['rejects', async () => { throw new Error('boom'); }, ['boom']],
     ['sets the gate result in info to passed', (_data, info) => { info.gate!.passed = true; }, []],
     ['sets the gate result in the data to passed', (data) => { data.gates!.passed = true; }, []],
-  ])('leaves the run status and the Slack message as they are when the hook %s', async (_name, onEnd, warnings) => {
+  ])('leaves the run status and the Slack message as they are when the hook %s', async (_name, hook, warnings) => {
+    const onEnd = vi.fn(hook);
     expect({ status: await run({ onEnd }), slack }).toEqual({ status: 'failed', slack: [SLACK] });
+    expect(onEnd).toHaveBeenCalledTimes(1);
     expect(warn.mock.calls.filter((c) => String(c[0]).includes('onEnd')).map((c) => (c[1] as Error).message)).toEqual(warnings);
   });
 });

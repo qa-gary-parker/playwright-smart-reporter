@@ -12,7 +12,9 @@ const options = JSON.parse(process.env.ACCEPTANCE_OPTIONS ?? '{}');
 const projects = process.env.ACCEPTANCE_PROJECTS ? process.env.ACCEPTANCE_PROJECTS.split(',').map((name) => ({ name })) : undefined;
 const historyFile = options.historyFile ?? path.join(out, 'test-history.json');
 // ACCEPTANCE_ON_END names a file. The onEnd hook writes what it got there, then throws with ACCEPTANCE_ON_END_THROW.
-const onEnd = (data: { tests: { title: string }[] }, info: { reportPath?: string; files: string[]; gate?: { passed: boolean } }) => {
+// With ACCEPTANCE_ON_END_UNREF it first waits on a timer that does not keep Node alive.
+const onEnd = async (data: { tests: { title: string }[] }, info: { reportPath?: string; files: string[]; gate?: { passed: boolean } }) => {
+  if (process.env.ACCEPTANCE_ON_END_UNREF) await new Promise((resolve) => setTimeout(resolve, 200).unref());
   fs.writeFileSync(process.env.ACCEPTANCE_ON_END!, JSON.stringify({
     tests: data.tests.map((t) => t.title),
     reportPath: info.reportPath,
