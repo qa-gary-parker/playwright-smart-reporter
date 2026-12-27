@@ -97,7 +97,7 @@ The detail pane is in triage order. Sections that have no data are left out.
 | Network | Requests from the trace: method, status, path, duration. Failed requests are marked. |
 | Console | Console messages from the trace of the failed attempt |
 | Snapshots | One entry for each image that a failed `toHaveScreenshot` or `toMatchSnapshot` compared. **Diff**, **Actual**, **Expected** and **Side by side** select the image to show. Click an image to open it in the lightbox. A snapshot with no baseline shows only the actual image. For a flaky test, the snapshots of each earlier attempt are with that attempt. |
-| Attachments | Screenshots and videos (open in a lightbox), traces (Open or Download), custom attachments (download). Snapshot images are under Snapshots, not here. |
+| Attachments | Screenshots and videos (open in a lightbox), traces (Open or Download), custom attachments (download). Snapshot images are under Snapshots, not here, except the `-previous` image that `toHaveScreenshot` adds when the page does not become stable. |
 | History | Outcome strip for recent runs, pass count, median duration of passing runs, flakiness with its 95% interval and run count (or "insufficient history" below 5 runs), grade, duration sparkline |
 | Accessibility | axe-core violations for this test |
 | Annotations | Each annotation's type and description |

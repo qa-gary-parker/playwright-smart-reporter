@@ -327,7 +327,7 @@ function Snapshot({ s }: { s: SnapshotAttachment }) {
   const views = SNAPSHOT_VIEWS.filter((v) => v.roles.every((role) => s[role]));
   const [view, setView] = useState<string>('diff');
   const [index, setIndex] = useState<number | null>(null);
-  // The chosen view stays when another test opens; its snapshot may not have that image.
+  // A snapshot may have no diff image.
   const current = views.find((v) => v.id === view) ?? views[0];
   if (!current) return null;
   const media: MediaItem[] = current.roles.map((role) => ({ kind: 'image', src: fileHref(s[role]!), caption: `${s.name}, ${role}` }));

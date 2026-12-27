@@ -85,12 +85,14 @@ export class AttachmentCollector {
     const snapshots: SnapshotAttachment[] = [];
     const latest = new Map<string, SnapshotAttachment>();
 
+    const baselines = new Map<SnapshotAttachment, Buffer>();
+
     for (const screenshot of screenshots) {
-      const src = this.imageSrc(screenshot, inline);
-      if (!src) continue;
+      const body = this.imageBody(screenshot);
+      if (!body) continue;
       const [, base, role, ext] = (SNAPSHOT_IMAGE.exec(screenshot.name) ?? []) as [string?, string?, SnapshotRole?, string?];
       if (!role) {
-        attachments.screenshots.push(src);
+        attachments.screenshots.push(this.imageSrc(body, screenshot.contentType, inline));
         continue;
       }
       const name = `${base}${ext}`;
@@ -101,7 +103,15 @@ export class AttachmentCollector {
         latest.set(name, entry);
         snapshots.push(entry);
       }
-      entry[role] = src;
+      // With no baseline, Playwright writes the actual image as the baseline and attaches it as expected too.
+      if (role === 'actual' && entry.expected && baselines.get(entry)?.equals(body)) {
+        entry.actual = entry.expected;
+        delete entry.expected;
+        latest.delete(name);
+        continue;
+      }
+      if (role === 'expected') baselines.set(entry, body);
+      entry[role] = this.imageSrc(body, screenshot.contentType, inline);
     }
     if (snapshots.length > 0) attachments.snapshots = snapshots;
 
@@ -152,18 +162,19 @@ export class AttachmentCollector {
   }
 
   // Data URI, or the name of the file written with cspSafe
-  private imageSrc(image: TestResult['attachments'][number], inline: boolean): string | undefined {
-    let body = image.body;
-    if (!body && image.path) {
-      try {
-        body = fs.readFileSync(image.path);
-      } catch (err) {
-        console.warn(`Failed to read screenshot: ${image.path}`, err);
-      }
+  private imageBody(image: TestResult['attachments'][number]): Buffer | undefined {
+    if (image.body || !image.path) return image.body;
+    try {
+      return fs.readFileSync(image.path);
+    } catch (err) {
+      console.warn(`Failed to read screenshot: ${image.path}`, err);
+      return undefined;
     }
-    if (!body) return undefined;
-    if (this.options.cspSafe && !inline) return this.saveScreenshotToFile(body, image.contentType);
-    return `data:${image.contentType};base64,${body.toString('base64')}`;
+  }
+
+  private imageSrc(body: Buffer, contentType: string, inline: boolean): string {
+    if (this.options.cspSafe && !inline) return this.saveScreenshotToFile(body, contentType);
+    return `data:${contentType};base64,${body.toString('base64')}`;
   }
 
   /**

@@ -353,6 +353,36 @@ describe('AttachmentCollector', () => {
       expect(attachments.screenshots).toEqual([]);
     });
 
+    it('gives an entry with the actual image only when Playwright wrote the actual image as the missing baseline', () => {
+      const result = makeTestResult([
+        img('home-expected.png', 'home-a'),
+        img('home-actual.png', 'home-a'),
+        img('cart-expected.png', 'cart-e'),
+        img('cart-actual.png', 'cart-a'),
+        img('home-expected.png', 'home-a'),
+        img('home-actual.png', 'home-b'),
+      ]);
+
+      const attachments = new AttachmentCollector().collectAttachments(result);
+
+      expect(attachments.snapshots).toEqual([
+        { name: 'home.png', actual: uri('home-a') },
+        { name: 'cart.png', expected: uri('cart-e'), actual: uri('cart-a') },
+        { name: 'home.png', expected: uri('home-a'), actual: uri('home-b') },
+      ]);
+    });
+
+    it('with cspSafe, writes one file for a snapshot with a missing baseline', () => {
+      mockFs.existsSync.mockReturnValue(true);
+      mockFs.writeFileSync.mockImplementation(() => {});
+      const result = makeTestResult([img('home-expected.png', 'home-a'), img('home-actual.png', 'home-a')]);
+
+      const attachments = new AttachmentCollector({ cspSafe: true, outputDir: '/output' }).collectAttachments(result);
+
+      expect(attachments.snapshots).toEqual([{ name: 'home.png', actual: 'screenshot-1.png' }]);
+      expect(mockFs.writeFileSync.mock.calls).toEqual([['/output/screenshot-1.png', Buffer.from('home-a')]]);
+    });
+
     it('starts a new entry when the same snapshot name fails again in one attempt', () => {
       const result = makeTestResult([
         img('home-expected.png', 'e1'),
