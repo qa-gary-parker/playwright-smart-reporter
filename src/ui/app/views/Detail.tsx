@@ -317,7 +317,10 @@ function Attachments({ att }: { att?: Partial<NonNullable<ReportTest['attachment
 
 function prettyJson(text: string): string {
   try {
-    return JSON.stringify(JSON.parse(text), null, 2);
+    const value = JSON.parse(text);
+    // Parsing can change a value, such as an integer above 2^53. Then the text shows as written.
+    const written = text.replace(/("(?:[^"\\]|\\.)*")|\s+/g, '$1');
+    return JSON.stringify(value) === written ? JSON.stringify(value, null, 2) : text;
   } catch {
     return text;
   }
@@ -336,7 +339,7 @@ function TextPreview({ name, contentType, text }: { name: string; contentType: s
       </summary>
       {open &&
         (type === 'text/markdown' ? (
-          <Markdown text={text} />
+          <Markdown text={text.replace(/\r\n/g, '\n')} />
         ) : (
           <pre class="md__code preview__text" tabIndex={0}>
             <code>{type === 'application/json' ? prettyJson(text) : text}</code>

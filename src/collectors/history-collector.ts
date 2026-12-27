@@ -225,7 +225,8 @@ export class HistoryCollector {
       const screenshots = result.attachments?.screenshots?.filter(s => !s.startsWith('data:')) ?? [];
       const videos = result.attachments?.videos ?? [];
       const traces = result.attachments?.traces ?? [];
-      const custom = result.attachments?.custom ?? [];
+      // No view reads the preview text from a snapshot.
+      const custom = (result.attachments?.custom ?? []).map(({ text: _text, ...rest }) => rest);
       const hasAttachments = screenshots.length > 0 || videos.length > 0 || traces.length > 0 || custom.length > 0;
 
       const attachments = hasAttachments

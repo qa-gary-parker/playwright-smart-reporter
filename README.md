@@ -96,7 +96,7 @@ The detail pane is in triage order. Sections that have no data are left out.
 | Steps | Each step with a duration bar. The failing step is marked. On a passed test, a `test.step` that took more than `performanceThreshold` (20%) and 100 ms longer than its median in at least 4 passing runs shows the change, for example `3.1× slower`. The step durations come from history (`stepDurations`, kept while `enableCausalTimeline` is on). |
 | Network | Requests from the trace: method, status, path, duration. Failed requests are marked. |
 | Console | Console messages from the trace of the failed attempt |
-| Attachments | Screenshots and videos (open in a lightbox), traces (Open or Download), custom attachments (download). A `text/plain`, `text/markdown`, `text/csv` or `application/json` attachment of 64 KB or less, in UTF-8, also has a preview below the files: Markdown is rendered, JSON is pretty-printed, and the other types show as text. |
+| Attachments | Screenshots and videos (open in a lightbox), traces (Open or Download), custom attachments (download). A `text/plain`, `text/markdown`, `text/csv` or `application/json` attachment of 64 KB or less, in UTF-8, also has a preview below the files: Markdown is rendered, JSON is pretty-printed when that changes no value, and the other types show as text. The report file holds the preview text, also for an attachment made with `path`. |
 | History | Outcome strip for recent runs, pass count, median duration of passing runs, flakiness with its 95% interval and run count (or "insufficient history" below 5 runs), grade, duration sparkline |
 | Accessibility | axe-core violations for this test |
 | Annotations | Each annotation's type and description |
@@ -1346,7 +1346,7 @@ The reporter redacts these fields of each test when the test ends:
 - The failure timeline: step titles, request URLs, console messages and the first-anomaly summary.
 - Network log URLs.
 - String values from `setMetadata()`.
-- The preview text of an attachment. For an attachment made with `body`, the download in the report gets the same redacted text.
+- The preview text of an attachment, with the same rules: a value in a CSV column or a Markdown table that no rule matches stays as it is. For an attachment made with `body`, the download in the report gets the same redacted text. A redacted JSON or CSV download can stop being valid, because `[REDACTED]` replaces the value as text.
 - The request URLs and console messages of the attempt comparison.
 
 Every output is built from these fields. So the HTML report, the JSON, JUnit and CTRF exports, the PDF, `test-history.json` and its run files, the `history-runs/` snapshots, the failure bundle, the live results file and the AI prompts get the redacted text.

@@ -614,17 +614,19 @@ const withCustomAttachments = (page: import('@playwright/test').Page, custom: ob
     });
   }, custom);
 
-test('a text attachment opens as a preview: Markdown renders, a script in it stays text, and JSON is pretty-printed', async ({ page }) => {
+test('a text attachment opens as a preview: Markdown renders, a script in it stays text, and JSON is pretty-printed when that changes no value', async ({ page }) => {
   const b64 = (s: string) => Buffer.from(s).toString('base64');
-  const markdown = '# Run notes\n\n- first item\n- second item\n\n<script>window.__injected = true</script>';
+  const markdown = '# Run notes\r\n\r\n- first item\r\n- second item\r\n\r\n<script>window.__injected = true</script>';
+  const lossy = '{"id":12345678901234567890,"rate":1.0}';
   await withCustomAttachments(page, [
     { name: 'notes.md', contentType: 'text/markdown', body: b64(markdown), text: markdown },
     { name: 'response.json', contentType: 'application/json; charset=utf-8', body: b64('{"id":7,"tags":["a"]}'), text: '{"id":7,"tags":["a"]}' },
     { name: 'rows.csv', contentType: 'text/csv', path: './rows.csv', text: 'id,name\n1,**Ada**' },
+    { name: 'ids.json', contentType: 'application/json', path: './ids.json', text: lossy },
   ]);
   await page.goto(url('mode=light', `#/q/failures?test=${encodeURIComponent('synthetic::saved-card')}`));
   const previews = page.locator('.attachments .preview');
-  await expect(previews.locator('summary')).toHaveText(['notes.md', 'response.json', 'rows.csv']);
+  await expect(previews.locator('summary')).toHaveText(['notes.md', 'response.json', 'rows.csv', 'ids.json']);
   await expect(previews.locator('.md, pre')).toHaveCount(0);
 
   await previews.nth(0).locator('summary').click();
@@ -639,6 +641,9 @@ test('a text attachment opens as a preview: Markdown renders, a script in it sta
 
   await previews.nth(2).locator('summary').click();
   expect(await previews.nth(2).locator('pre').textContent()).toBe('id,name\n1,**Ada**');
+
+  await previews.nth(3).locator('summary').click();
+  expect(await previews.nth(3).locator('pre').textContent()).toBe(lossy);
 });
 
 test('an attachment without text keeps the download link and shows no preview', async ({ page }) => {
