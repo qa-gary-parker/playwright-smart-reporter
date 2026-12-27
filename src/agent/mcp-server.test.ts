@@ -12,6 +12,24 @@ const REPO = path.resolve(__dirname, '../..');
 const fixture: ReportData = JSON.parse(fs.readFileSync(path.join(__dirname, '__fixtures__', 'report-data.json'), 'utf8'));
 const OPTS = { rootDir: '/repo', env: {} };
 const LOGIN_ID = '[chromium] tests/auth/login.spec.ts::shows the dashboard after login';
+const FLAKY_ID = 'tests/home.spec.ts::flaky search';
+const RUN = {
+  runId: 'run-fixture',
+  generatedAt: '2026-10-08T12:00:00.000Z',
+  reporterVersion: '3.0.0',
+  projectName: 'web',
+  ci: { provider: 'github', branch: 'main', commit: 'abc1234', buildId: '42' },
+  total: 5,
+  failed: 2,
+};
+const CLUSTER = {
+  id: 'c-1a2b',
+  errorType: 'toBeVisible failed',
+  testIds: [LOGIN_ID],
+  tracking: { status: 'new' as const, runs: 1, since: '2026-10-08T12:00:00.000Z', trend: [0, 1] },
+};
+const GATES = { passed: false, rules: [{ rule: 'maxFailures', passed: false, actual: '2', threshold: '0' }] };
+const BASELINE_RUN = { runId: 'run-base', timestamp: '2026-10-07T12:00:00.000Z', total: 5, passed: 5, failed: 0, skipped: 0, flaky: 0, slow: 0, duration: 40000, passRate: 100 };
 
 const textOf = (result: unknown) => {
   const content = (result as { content: Array<{ type: string; text: string }> }).content;
@@ -62,10 +80,17 @@ describe('MCP server over stdio (end to end)', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  it('identifies itself and lists exactly the three failure tools', async () => {
+  it('identifies itself and lists exactly the three failure tools and the three run tools', async () => {
     expect(client.getServerVersion()?.name).toBe('playwright-smart-reporter');
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name)).toEqual(['list_failures', 'get_failure', 'get_trace_context']);
+    expect(tools.map((t) => t.name)).toEqual([
+      'list_failures',
+      'get_failure',
+      'get_trace_context',
+      'get_run_summary',
+      'list_clusters',
+      'list_flaky_tests',
+    ]);
     expect(tools[1].inputSchema).toEqual({
       type: 'object',
       properties: { id: { type: 'string', description: 'Failure id from list_failures' } },
@@ -160,6 +185,89 @@ describe('MCP server over stdio (end to end)', () => {
     expect(await (await connect(truncated)).callTool({ name: 'list_failures', arguments: {} })).toEqual({
       isError: true,
       content: [{ type: 'text', text: `${truncated} is not valid JSON: Unexpected end of JSON input` }],
+    });
+  });
+
+  describe('run tools', () => {
+    let run: Client;
+    let old: Client;
+
+    beforeAll(async () => {
+      const data: ReportData = JSON.parse(JSON.stringify(fixture));
+      data.tests.find((t) => t.testId === FLAKY_ID)!.error = 'Error: first attempt failed with token=flaky-secret-value';
+      data.clusters = [CLUSTER];
+      data.gates = GATES;
+      data.comparison = {
+        baselineRun: BASELINE_RUN,
+        currentRun: BASELINE_RUN,
+        changes: { newFailures: [LOGIN_ID], fixedTests: ['tests/home.spec.ts::renders'], newTests: [], regressions: [], improvements: [], notInBaseline: [] },
+      };
+      run = await connect(writeFailureBundle(data, { ...OPTS, outputDir: path.join(dir, 'run') }));
+
+      // What 4.1 wrote: the same bundle without the three fields.
+      const { summary: _summary, clusters: _clusters, flaky: _flaky, ...bundle41 } = buildFailureBundle(fixture, OPTS);
+      const oldPath = path.join(dir, 'old-failures.json');
+      fs.writeFileSync(oldPath, JSON.stringify(bundle41));
+      old = await connect(oldPath);
+    }, 30_000);
+
+    it('get_run_summary returns the counts, the gate result, and the new and fixed tests against the baseline', async () => {
+      expect(textOf(await run.callTool({ name: 'get_run_summary', arguments: {} }))).toEqual({
+        run: RUN,
+        summary: {
+          total: 5,
+          passed: 3,
+          failed: 2,
+          skipped: 0,
+          flaky: 1,
+          passRate: 60,
+          duration: 42000,
+          gate: GATES,
+          baseline: { runId: 'run-base', timestamp: '2026-10-07T12:00:00.000Z', newFailures: [LOGIN_ID], fixedTests: ['tests/home.spec.ts::renders'] },
+        },
+      });
+    });
+
+    it('list_clusters returns the id, label, tracking and test ids of each cluster', async () => {
+      expect(textOf(await run.callTool({ name: 'list_clusters', arguments: {} }))).toEqual({
+        clusters: [{ id: 'c-1a2b', label: 'toBeVisible failed', testIds: [LOGIN_ID], tracking: CLUSTER.tracking }],
+      });
+    });
+
+    it('list_flaky_tests returns the tests that passed on a retry, with the secret in the error redacted', async () => {
+      expect(textOf(await run.callTool({ name: 'list_flaky_tests', arguments: {} }))).toEqual({
+        flaky: [
+          {
+            id: FLAKY_ID,
+            title: 'flaky search',
+            location: 'tests/home.spec.ts',
+            attempts: [{ retry: 1, status: 'passed', duration: 1500, error: 'Error: first attempt failed with token=[REDACTED]' }],
+            history: { runs: 0, passed: 0, failed: 0, skipped: 0, recent: [], signals: ['flaky'] },
+          },
+        ],
+      });
+    });
+
+    it('list_failures does not return the flaky pass', async () => {
+      const { failures } = textOf(await run.callTool({ name: 'list_failures', arguments: {} }));
+      expect(failures.map((f: { id: string }) => f.id)).toEqual([LOGIN_ID, 'tests/export.spec.ts::exports a CSV']);
+    });
+
+    it.each([
+      ['get_run_summary', 'run summary'],
+      ['list_clusters', 'clusters'],
+      ['list_flaky_tests', 'flaky tests'],
+    ])('%s tells the agent to rerun the tests when 4.1 wrote the bundle', async (name, what) => {
+      expect(await old.callTool({ name, arguments: {} })).toEqual({
+        isError: true,
+        content: [
+          {
+            type: 'text',
+            text: `This failure data has no ${what}: an older playwright-smart-reporter wrote it. Run the tests again with the current version, then call the tool again.`,
+          },
+        ],
+      });
+      expect(textOf(await old.callTool({ name: 'list_failures', arguments: {} })).failures).toHaveLength(2);
     });
   });
 
