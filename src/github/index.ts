@@ -57,6 +57,25 @@ function publishIssues(data: JsonExportData, opts: Parameters<typeof renderClust
   else if (result.error) log(`::warning::Issues failed: ${result.error.detail.split('\n')[0]}`);
 }
 
+/** Reads a smart-report-data.json. A string result is the reason the file cannot be used. */
+export function readExport(dataPath: string): JsonExportData | string {
+  let data: JsonExportData;
+  try {
+    data = JSON.parse(fs.readFileSync(dataPath, 'utf-8'));
+  } catch (err) {
+    return `Cannot read Smart Reporter data at ${dataPath}: ${err instanceof Error ? err.message : err}. Run the tests with exportJson: true.`;
+  }
+  if (!data || !Array.isArray(data.tests) || !data.summary) {
+    return `${dataPath} is not a Smart Reporter JSON export (it has no tests and summary). Pass the file written by exportJson: true.`;
+  }
+  return data;
+}
+
+// The report opens on Insights; a failed run's link goes straight to the failures instead.
+export function linkToFailures(reportUrl: string | undefined, data: JsonExportData): string | undefined {
+  return reportUrl && !reportUrl.includes('#') && data.tests.some(isFailure) ? `${reportUrl}#/q/failures` : reportUrl;
+}
+
 /**
  * Publishes a smart-report-data.json to GitHub: job summary, failure annotations and one sticky PR comment.
  * Only an unreadable data file fails the command; comment problems degrade to a warning.
@@ -68,20 +87,13 @@ export function runGithubCommand(opts: GithubCommandOptions, deps: GithubCommand
   log: (line) => console.log(line),
 }): number {
   const { env, log } = deps;
-  let data: JsonExportData;
-  try {
-    data = JSON.parse(fs.readFileSync(opts.dataPath, 'utf-8'));
-  } catch (err) {
-    log(`::error::Cannot read Smart Reporter data at ${opts.dataPath}: ${err instanceof Error ? err.message : err}. Run the tests with exportJson: true.`);
-    return 1;
-  }
-  if (!data || !Array.isArray(data.tests) || !data.summary) {
-    log(`::error::${opts.dataPath} is not a Smart Reporter JSON export (it has no tests and summary). Pass the file written by exportJson: true.`);
+  const data = readExport(opts.dataPath);
+  if (typeof data === 'string') {
+    log(`::error::${data}`);
     return 1;
   }
 
-  // The report opens on Insights; a failed run's link goes straight to the failures instead.
-  const reportUrl = opts.reportUrl && !opts.reportUrl.includes('#') && data.tests.some(isFailure) ? `${opts.reportUrl}#/q/failures` : opts.reportUrl;
+  const reportUrl = linkToFailures(opts.reportUrl, data);
   const summaryOptions = { reportUrl: reportUrl || runUrl(env), workspace: env.GITHUB_WORKSPACE || deps.cwd };
   const markdown = renderSummary(data, summaryOptions);
 
