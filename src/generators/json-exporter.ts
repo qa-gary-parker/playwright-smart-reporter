@@ -7,6 +7,7 @@ import type {
   RunComparison,
   FailureCluster,
   ClusterTracking,
+  KnownFailure,
   ResolvedCluster,
   A11yResult,
   CausalTimeline,
@@ -149,6 +150,7 @@ export interface JsonClusterEntry {
   testIds: string[];
   aiSuggestion?: string;
   tracking?: ClusterTracking;
+  known?: KnownFailure;
 }
 
 export function exportJsonData(
@@ -222,6 +224,7 @@ export function exportJsonData(
     testIds: c.tests.map(t => t.testId),
     aiSuggestion: c.aiSuggestion,
     tracking: c.tracking,
+    known: c.known,
   }));
 
   const data: JsonExportData = {

@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { Button, Count, Icon, IconButton, Menu, StatusGlyph } from '../../components';
 import { ACCENT_NAMES } from '../../styles/tokens';
-import { formatDate, formatDuration, outcomeCounts } from '../data';
+import { formatDate, formatDuration, isFailing, outcomeCounts } from '../data';
 import { QUEUES, QUEUE_IDS, type QueueId } from '../queues';
 import { formatRoute, type Route } from '../router';
 import { applyTheme, data, keymapOpen, multiProject, navigate, paletteOpen, railOpen, route, runTests, theme } from '../store';
@@ -40,6 +40,7 @@ export function queueCount(id: QueueId): number {
 function TopBar() {
   const d = data.value;
   const { failed: failures, passed, flaky, skipped } = outcomeCounts(runTests.value);
+  const known = runTests.value.filter((t) => t.known && isFailing(t)).length;
   const ci = d.meta.ci;
   const brand = d.config.branding;
   const toQueue = (queue: QueueId) => navigate({ view: 'queue', queue, q: '' });
@@ -71,7 +72,7 @@ function TopBar() {
         {failures === 0 ? (
           <Count status="passed" value="No" label="failures" onClick={() => toQueue('all')} />
         ) : (
-          <Count status="failed" value={failures} onClick={() => toQueue('failures')} />
+          <Count status="failed" value={failures} label={known ? `failed, ${known} known` : undefined} onClick={() => toQueue('failures')} />
         )}
         <span class="hide-narrow">
           <Count status="passed" value={passed} onClick={() => navigate({ view: 'queue', queue: 'all', q: 'status:passed' })} />

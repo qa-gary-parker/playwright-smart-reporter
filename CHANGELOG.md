@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 - **Failure categories.** Each failure has a category, such as `timeout` or `locator`, with a `category:` filter and a group-by option. See [Failure categories](README.md#failure-categories).
+- **Known failures.** List the cluster ids you already track in `.smart-known-failures.json`, with an optional ticket, reason and `expiresAt`. The report, the GitHub summary and the PR comment label them, and `qualityGates.excludeKnownFailures` leaves them out of `maxFailures`, `minPassRate`, `noNewFailures` and `noNewClusters`. The gate CLIs take `--known-failures <path>`. See [Known failures](README.md#known-failures).
 
 ## [4.1.0] - 2026-12-25
 

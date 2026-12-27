@@ -14,7 +14,7 @@ const OVERSCAN = 12;
 
 type Item = { kind: 'group'; key: string; label: string; count: number; mono: boolean; open: boolean; meta?: string } | { kind: 'test'; test: ReportTest; group: string };
 
-const ROW_SIGNALS: Signal[] = ['new-failure', 'regression', 'flaky', 'quarantined', 'slow'];
+const ROW_SIGNALS: Signal[] = ['known', 'new-failure', 'regression', 'flaky', 'quarantined', 'slow'];
 
 export interface QueueModel {
   queue: QueueId;
@@ -34,7 +34,9 @@ export function useQueueModel(queue: QueueId, q: string, group: GroupBy | undefi
     const seen = new Set<string>();
     for (const g of groupTests(tests, by, data.value)) {
       const open = !closed.has(g.key);
-      if (by !== 'none') items.push({ kind: 'group', key: g.key, label: g.label, count: g.tests.length, mono: g.mono, open, meta: by === 'cluster' ? data.value.clusters.find((c) => c.id === g.key)?.category : undefined });
+      const cluster = by === 'cluster' ? data.value.clusters.find((c) => c.id === g.key) : undefined;
+      const meta = [cluster?.category, cluster?.known && 'Known', cluster?.known?.ticket].filter(Boolean).join(' · ') || undefined;
+      if (by !== 'none') items.push({ kind: 'group', key: g.key, label: g.label, count: g.tests.length, mono: g.mono, open, meta });
       if (open || by === 'none') {
         for (const t of g.tests) {
           items.push({ kind: 'test', test: t, group: g.key });
