@@ -5,6 +5,8 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Added
+- **Failure categories.** Each failure has a category, such as `timeout` or `locator`, with a `category:` filter and a group-by option. See [Failure categories](README.md#failure-categories).
+- **Known failures.** List the cluster ids you already track in `.smart-known-failures.json`, with an optional ticket, reason and `expiresAt`. The report, the GitHub summary and the PR comment label them, and `qualityGates.excludeKnownFailures` leaves them out of `maxFailures`, `minPassRate`, `noNewFailures` and `noNewClusters`. The gate CLIs take `--known-failures <path>`. See [Known failures](README.md#known-failures).
 - **Snapshot diff.** A failed `toHaveScreenshot` or `toMatchSnapshot` image comparison has its own **Snapshots** section in the test detail, with Diff, Actual, Expected and Side by side views. The Gallery shows one tile for each snapshot. The failure bundle lists each snapshot's name and images.
 
 ### Changed
