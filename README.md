@@ -1340,10 +1340,11 @@ reporter: [
 
 - `data` is the report data from before `onData`. With [`redact`](#redacting-report-files) on, it has the same redaction as the report files.
 - `info.reportPath` is the HTML report. It is not set when the reporter could not write the report.
-- `info.files` lists the absolute paths of the HTML report, its data file and each export that was written: JSON, failure bundle, JUnit, CTRF, metrics and PDF. It does not list the trace files in `traces/` or the screenshot files that `cspSafe` writes. To publish the report, upload its folder.
+- `info.files` lists the absolute paths of the HTML report, its data file and each export that was written: JSON, failure bundle, JUnit, CTRF, metrics and PDF. With `cspSafe`, it also lists the `.css` and `.js` files of the report. It does not list the trace files in `traces/` or the screenshot files that `cspSafe` writes. To publish the report, upload its folder.
 - `info.gate` is the quality gate result. It is not set when `qualityGates` is not set, or when the gate evaluation failed.
 - The hook runs before the notifications. It cannot change the notifications, the gate result or the run status: it gets copies, and the reporter ignores what it returns.
 - If the function throws, the reporter logs a warning and continues.
+- Do not call `process.exit()` in the function. The process would end before the notifications and before a failed quality gate sets the exit code.
 - The reporter waits for the function with no time limit. A function that never finishes holds the run.
 - With `merge-reports`, the hook runs one time, in the merge process.
 - The hook also runs for `playwright test --list`, as the report does. Every test is then skipped.
