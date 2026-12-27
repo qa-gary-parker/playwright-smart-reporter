@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Text attachment preview.** A `text/plain`, `text/markdown`, `text/csv` or `application/json` attachment of 64 KB or less opens in the test detail without a download. The report data has the content as `text` on the attachment. With `redact`, the preview is redacted.
+
 ## [4.1.0] - 2026-12-25
 
 A quality gate that passed on 4.0.3 can now fail: any gate CLI run, with or without `noExpiredQuarantine`, exits 1 when the quarantine file lacks a valid `generatedAt` or a list of entries. Files the reporter writes are not affected.

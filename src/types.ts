@@ -522,6 +522,7 @@ export interface CustomAttachment {
   contentType: string;
   path?: string;              // File path for file attachments
   body?: string;              // Base64 content for inline attachments
+  text?: string;              // UTF-8 content of a text, Markdown, CSV or JSON attachment up to 64 KB, for the preview
 }
 
 // NEW: Performance Analysis

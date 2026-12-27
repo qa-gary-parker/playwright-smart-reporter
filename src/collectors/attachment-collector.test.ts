@@ -232,6 +232,64 @@ describe('AttachmentCollector', () => {
     });
   });
 
+  describe('inline text', () => {
+    const LIMIT = 64 * 1024;
+    const custom = (attachment: TestResult['attachments'][number]) => new AttachmentCollector().collectAttachments(makeTestResult([attachment])).custom[0];
+
+    it.each([
+      ['text/plain', 'line 1\nline 2'],
+      ['text/markdown', '# Title\n\n- item'],
+      ['text/csv', 'a,b\n1,2'],
+      ['application/json', '{"key":"välue"}'],
+      ['Text/Plain; charset=utf-8', 'with parameters'],
+    ])('sets text on a %s body attachment and keeps the body', (contentType, content) => {
+      const body = Buffer.from(content);
+      expect(custom({ name: 'note', contentType, body })).toEqual({ name: 'note', contentType, body: body.toString('base64'), text: content });
+    });
+
+    it('sets text on a path attachment from the file and keeps the link', () => {
+      mockFs.statSync.mockReturnValue({ size: 9 } as fs.Stats);
+      mockFs.readFileSync.mockReturnValue(Buffer.from('from disk'));
+
+      expect(custom({ name: 'log', contentType: 'text/plain', path: '/tmp/run.log' })).toEqual({ name: 'log', contentType: 'text/plain', path: '/tmp/run.log', text: 'from disk' });
+      expect(mockFs.readFileSync).toHaveBeenCalledWith('/tmp/run.log');
+    });
+
+    it('sets text at 64 KB, and sets none one byte over, so a secret across the limit never shows in part', () => {
+      const secret = 'token=tok-unit-12345678';
+      const atLimit = 'a'.repeat(LIMIT);
+      const over = Buffer.from('a'.repeat(LIMIT - 10) + secret);
+
+      expect(custom({ name: 'log', contentType: 'text/plain', body: Buffer.from(atLimit) }).text).toBe(atLimit);
+      expect(custom({ name: 'log', contentType: 'text/plain', body: over })).toEqual({ name: 'log', contentType: 'text/plain', body: over.toString('base64') });
+    });
+
+    it('sets no text on a 65 KB file and does not read it', () => {
+      mockFs.statSync.mockReturnValue({ size: 65 * 1024 } as fs.Stats);
+
+      expect(custom({ name: 'log', contentType: 'text/csv', path: '/tmp/big.csv' })).toEqual({ name: 'log', contentType: 'text/csv', path: '/tmp/big.csv' });
+      expect(mockFs.readFileSync).not.toHaveBeenCalled();
+    });
+
+    it('sets no text on a binary type', () => {
+      const body = Buffer.from('PK plain bytes');
+      expect(custom({ name: 'bundle', contentType: 'application/zip', body })).toEqual({ name: 'bundle', contentType: 'application/zip', body: body.toString('base64') });
+    });
+
+    it('sets no text when the content is not UTF-8', () => {
+      const body = Buffer.from([0x63, 0x61, 0x66, 0xe9]);
+      expect(custom({ name: 'latin1', contentType: 'text/plain', body })).toEqual({ name: 'latin1', contentType: 'text/plain', body: body.toString('base64') });
+    });
+
+    it('keeps the link when the file cannot be read', () => {
+      mockFs.statSync.mockImplementation(() => {
+        throw new Error('ENOENT');
+      });
+
+      expect(custom({ name: 'log', contentType: 'text/plain', path: '/tmp/gone.log' })).toEqual({ name: 'log', contentType: 'text/plain', path: '/tmp/gone.log' });
+    });
+  });
+
   describe('CSP-safe mode', () => {
     it('saves screenshot to file instead of base64 when cspSafe is true', () => {
       mockFs.existsSync.mockReturnValue(true);

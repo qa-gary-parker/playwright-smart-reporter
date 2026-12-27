@@ -6,6 +6,9 @@ import { COVERAGE_ATTACHMENT_NAME } from '../coverage/payload';
 import { A11Y_ATTACHMENT_NAME } from './a11y-collector';
 import { METADATA_ATTACHMENT_NAME } from './metadata-collector';
 
+const INLINE_TEXT_TYPES = new Set(['text/plain', 'text/markdown', 'text/csv', 'application/json']);
+const INLINE_TEXT_LIMIT = 64 * 1024;
+
 export interface AttachmentCollectorOptions {
   cspSafe?: boolean;           // If true, save screenshots as files instead of base64
   outputDir?: string;          // Directory to save screenshot files (required if cspSafe)
@@ -144,6 +147,9 @@ export class AttachmentCollector {
         customData.body = custom.body.toString('base64');
       }
 
+      const text = this.inlineText(custom);
+      if (text !== undefined) customData.text = text;
+
       attachments.custom.push(customData);
     }
 
@@ -159,6 +165,22 @@ export class AttachmentCollector {
     for (let i = 0; i < screenshots.length; i++) {
       const dataUri = /^data:([^;,]+);base64,(.*)$/.exec(screenshots[i]);
       if (dataUri) screenshots[i] = this.saveScreenshotToFile(Buffer.from(dataUri[2], 'base64'), dataUri[1]);
+    }
+  }
+
+  // The report is a static file and cannot fetch an attachment, so a preview needs the text embedded.
+  private inlineText(attachment: TestResult['attachments'][number]): string | undefined {
+    if (!INLINE_TEXT_TYPES.has(attachment.contentType.split(';')[0].trim().toLowerCase())) return undefined;
+    try {
+      let content = attachment.body;
+      if (attachment.path) {
+        if (fs.statSync(attachment.path).size > INLINE_TEXT_LIMIT) return undefined;
+        content = fs.readFileSync(attachment.path);
+      }
+      if (!content || content.length > INLINE_TEXT_LIMIT) return undefined;
+      return new TextDecoder('utf-8', { fatal: true }).decode(content);
+    } catch {
+      return undefined;
     }
   }
 

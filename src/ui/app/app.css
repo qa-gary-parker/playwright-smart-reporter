@@ -888,6 +888,35 @@ a.lines__label {
   white-space: nowrap;
 }
 
+.preview {
+  flex-basis: 100%;
+  min-width: 0;
+}
+
+.preview__header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+  cursor: pointer;
+  list-style: none;
+  font-size: var(--text-xs);
+}
+
+.preview__header::-webkit-details-marker {
+  display: none;
+}
+
+.preview[open] > .preview__header .chev {
+  transform: rotate(90deg);
+}
+
+.preview__text {
+  max-height: 320px;
+  margin: 0;
+  overflow: auto;
+}
+
 .thumb--trace {
   cursor: default;
 }

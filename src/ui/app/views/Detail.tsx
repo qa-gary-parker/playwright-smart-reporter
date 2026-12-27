@@ -309,8 +309,40 @@ function Attachments({ att }: { att?: Partial<NonNullable<ReportTest['attachment
           <span class="thumb__label mono">{c.name}</span>
         </a>
       ))}
+      {(att?.custom ?? []).map((c) => c.text !== undefined && <TextPreview name={c.name} contentType={c.contentType} text={c.text} />)}
       <Lightbox items={media} index={index} onIndex={setIndex} onClose={() => setIndex(null)} />
     </div>
+  );
+}
+
+function prettyJson(text: string): string {
+  try {
+    return JSON.stringify(JSON.parse(text), null, 2);
+  } catch {
+    return text;
+  }
+}
+
+function TextPreview({ name, contentType, text }: { name: string; contentType: string; text: string }) {
+  const [open, setOpen] = useState(false);
+  const type = contentType.split(';')[0].trim().toLowerCase();
+  return (
+    <details class="preview" open={open} onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
+      <summary class="preview__header">
+        <span class="chev">
+          <Icon name="chevron-right" size={14} />
+        </span>
+        <span class="mono">{name}</span>
+      </summary>
+      {open &&
+        (type === 'text/markdown' ? (
+          <Markdown text={text} />
+        ) : (
+          <pre class="md__code preview__text" tabIndex={0}>
+            <code>{type === 'application/json' ? prettyJson(text) : text}</code>
+          </pre>
+        ))}
+    </details>
   );
 }
 

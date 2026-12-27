@@ -96,7 +96,7 @@ The detail pane is in triage order. Sections that have no data are left out.
 | Steps | Each step with a duration bar. The failing step is marked. On a passed test, a `test.step` that took more than `performanceThreshold` (20%) and 100 ms longer than its median in at least 4 passing runs shows the change, for example `3.1× slower`. The step durations come from history (`stepDurations`, kept while `enableCausalTimeline` is on). |
 | Network | Requests from the trace: method, status, path, duration. Failed requests are marked. |
 | Console | Console messages from the trace of the failed attempt |
-| Attachments | Screenshots and videos (open in a lightbox), traces (Open or Download), custom attachments (download) |
+| Attachments | Screenshots and videos (open in a lightbox), traces (Open or Download), custom attachments (download). A `text/plain`, `text/markdown`, `text/csv` or `application/json` attachment of 64 KB or less, in UTF-8, also has a preview below the files: Markdown is rendered, JSON is pretty-printed, and the other types show as text. |
 | History | Outcome strip for recent runs, pass count, median duration of passing runs, flakiness with its 95% interval and run count (or "insufficient history" below 5 runs), grade, duration sparkline |
 | Accessibility | axe-core violations for this test |
 | Annotations | Each annotation's type and description |
@@ -1346,13 +1346,15 @@ The reporter redacts these fields of each test when the test ends:
 - The failure timeline: step titles, request URLs, console messages and the first-anomaly summary.
 - Network log URLs.
 - String values from `setMetadata()`.
+- The preview text of an attachment. For an attachment made with `body`, the download in the report gets the same redacted text.
 - The request URLs and console messages of the attempt comparison.
 
 Every output is built from these fields. So the HTML report, the JSON, JUnit and CTRF exports, the PDF, `test-history.json` and its run files, the `history-runs/` snapshots, the failure bundle, the live results file and the AI prompts get the redacted text.
 
 These are not redacted:
 
-- Trace zips, screenshots, videos and other attachments, including base64 attachments in the report.
+- Trace zips, screenshots, videos and other attachment files. The download link of a `path` attachment opens the original file, also when its preview is redacted.
+- Base64 attachments in the report that have no preview.
 - Test titles, test ids, file paths and annotations.
 - Network request bodies and accessibility results.
 - Files and history snapshots that earlier runs wrote without `redact`.
