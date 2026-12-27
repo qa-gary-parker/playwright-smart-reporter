@@ -301,6 +301,9 @@ describe('gate CLI (src/bin/gate.ts) flags', () => {
       for (const res of both('clustered-data.json', config, ['--known-failures', wrong])) {
         expect(res).toMatchObject({ status: 1, stderr: `Error: ${wrong}: entries[0] needs a clusterId` });
       }
+      for (const res of both('clustered-data.json', config, ['--known-failures'])) {
+        expect(res).toMatchObject({ status: 1, stderr: expect.stringContaining('--known-failures needs a value.') });
+      }
     });
   });
 

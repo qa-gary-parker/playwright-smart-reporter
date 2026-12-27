@@ -103,6 +103,11 @@ Options:
   }
 
   const knownFailuresPath = parseFlag('--known-failures');
+  if (hasFlag('--known-failures') && !knownFailuresPath) {
+    console.error('Error: --known-failures needs a value.');
+    process.exitCode = 1;
+    return;
+  }
   if (knownFailuresPath && data.failureClusters) {
     const { markKnownFailures, readKnownFailures } = await import('../analyzers/known-failures');
     try {

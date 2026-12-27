@@ -99,9 +99,13 @@ function formatRate(count: number, total: number, round: (n: number) => number):
   return `${(round((count * 1000) / total) / 10).toFixed(1)}%`;
 }
 
-// Not for a skipped rule: it counted nothing.
+const NO_TEST_RAN = 'no test ran';
+
 function withExcluded(rule: QualityGateRuleResult, excluded: number): QualityGateRuleResult {
-  return excluded > 0 && !rule.skipped ? { ...rule, actual: `${rule.actual} (${excluded} known excluded)` } : rule;
+  if (excluded === 0) return rule;
+  if (!rule.skipped) return { ...rule, actual: `${rule.actual} (${excluded} known excluded)` };
+  // A rule skipped for another reason counted nothing.
+  return rule.skipReason === NO_TEST_RAN ? { ...rule, skipReason: `every test that ran is a known failure (${excluded} excluded)` } : rule;
 }
 
 export class QualityGateEvaluator {
@@ -270,7 +274,7 @@ export class QualityGateEvaluator {
         actual: 'N/A',
         threshold: `≥ ${threshold}%`,
         skipped: true,
-        skipReason: 'no test ran',
+        skipReason: NO_TEST_RAN,
       };
     }
 
@@ -291,7 +295,7 @@ export class QualityGateEvaluator {
         actual: 'N/A',
         threshold: `≤ ${threshold}%`,
         skipped: true,
-        skipReason: 'no test ran',
+        skipReason: NO_TEST_RAN,
       };
     }
 

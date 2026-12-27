@@ -1128,6 +1128,11 @@ describe('QualityGateEvaluator', () => {
       expect(rules).toEqual([{ rule: 'maxFlakyRate', passed: true, actual: '20%', threshold: '≤ 20%' }]);
     });
 
+    it('says that every test was excluded when no test is left for minPassRate', () => {
+      const rules = evaluator.evaluate({ minPassRate: 100, excludeKnownFailures: true }, [failing('a'), failing('b')], undefined, undefined, [cluster(['a', 'b'], 'recurring', true)]).rules;
+      expect(rules).toEqual([{ rule: 'minPassRate', passed: true, actual: 'N/A', threshold: '≥ 100%', skipped: true, skipReason: 'every test that ran is a known failure (2 excluded)' }]);
+    });
+
     it('excludes nothing with clustering off', () => {
       expect(run({ maxFailures: 0, excludeKnownFailures: true }, undefined).rules).toEqual([{ rule: 'maxFailures', passed: false, actual: '3', threshold: '≤ 0' }]);
     });
