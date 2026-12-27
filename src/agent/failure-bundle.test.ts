@@ -371,6 +371,7 @@ describe('assertFailureBundle', () => {
     for (const field of ['summary', 'clusters', 'flaky']) {
       expect(() => assertFailureBundle({ ...valid(), [field]: 'none' }), field).toThrow(`Invalid failure bundle: ${field} has the wrong type`);
     }
+    expect(() => assertFailureBundle({ ...valid(), summary: [] })).toThrow('Invalid failure bundle: summary has the wrong type');
   });
 
   it('rejects other formats, other schema versions, and failures missing required fields', () => {

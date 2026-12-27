@@ -406,7 +406,7 @@ export function assertFailureBundle(value: unknown): FailureBundle {
     if (!ok) throw new Error(`Invalid failure bundle: failures[${i}] is missing required fields`);
   });
   const wrong = (['summary', 'clusters', 'flaky'] as const).find(
-    (k) => b[k] !== undefined && (k === 'summary' ? typeof b[k] !== 'object' || b[k] === null : !Array.isArray(b[k])),
+    (k) => b[k] !== undefined && (k === 'summary' ? typeof b[k] !== 'object' || b[k] === null || Array.isArray(b[k]) : !Array.isArray(b[k])),
   );
   if (wrong) throw new Error(`Invalid failure bundle: ${wrong} has the wrong type`);
   return b as FailureBundle;
@@ -450,7 +450,7 @@ export function loadFailureBundle(file: string, opts: FailureBundleOptions): Fai
     throw new Error(`${file} is not valid JSON: ${err instanceof Error ? err.message : err}`);
   }
   if (data?.format === FAILURE_BUNDLE_FORMAT) return assertFailureBundle(data);
-  // 3.x report data (schemaVersion 3) has the same tests and meta, the only fields the bundle reads.
+  // 3.x report data (schemaVersion 3) has the fields the bundle reads, in the same shapes.
   if ([3, SCHEMA_VERSION].includes(data?.schemaVersion) && data.meta && Array.isArray(data.tests)) return buildFailureBundle(data, opts);
   if (data?.metadata && Array.isArray(data.tests)) return buildFailureBundle(fromJsonExport(data), opts);
   throw new Error(`${file} is not a failure bundle, report data, or JSON export`);
