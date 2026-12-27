@@ -10,6 +10,7 @@ interface Tile {
   kind: 'image' | 'video' | 'trace';
   src: string;
   test: ReportTest;
+  snapshot?: string;
 }
 
 export function Gallery() {
@@ -19,6 +20,10 @@ export function Gallery() {
     () =>
       runTests.value.flatMap((test) => [
         ...(test.attachments?.screenshots ?? []).map((src) => ({ kind: 'image' as const, src: fileHref(src), test })),
+        ...(test.attachments?.snapshots ?? []).flatMap((s) => {
+          const src = s.diff ?? s.actual ?? s.expected;
+          return src ? [{ kind: 'image' as const, src: fileHref(src), test, snapshot: s.name }] : [];
+        }),
         ...(test.attachments?.videos ?? []).map((src) => ({ kind: 'video' as const, src: fileHref(src), test })),
         ...(test.attachments?.traces ?? []).map((src) => ({ kind: 'trace' as const, src, test })),
       ]),
@@ -61,7 +66,7 @@ export function Gallery() {
                     <Icon name="route" size={24} />
                   </button>
                 ) : (
-                  <button type="button" class="gallery__media" onClick={() => setIndex(mediaIndex)} aria-label={`Open ${tile.kind === 'image' ? 'screenshot' : 'video'} for ${tile.test.title}`}>
+                  <button type="button" class="gallery__media" onClick={() => setIndex(mediaIndex)} aria-label={`Open ${tile.snapshot ? `snapshot ${tile.snapshot}` : tile.kind === 'image' ? 'screenshot' : 'video'} for ${tile.test.title}`}>
                     {tile.kind === 'image' ? <img src={tile.src} alt="" loading="lazy" /> : <Icon name="film" size={24} />}
                   </button>
                 )}

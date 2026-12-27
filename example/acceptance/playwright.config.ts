@@ -15,6 +15,8 @@ export default defineConfig({
   testDir: __dirname,
   testMatch: process.env.ACCEPTANCE_MATCH ?? 'suite.fixtures.ts',
   outputDir: path.join(out, 'test-results'),
+  // One baseline for every platform and project
+  snapshotPathTemplate: '{testDir}/{testFileName}-snapshots/{arg}{ext}',
   retries: 1,
   workers: 1,
   reporter: [

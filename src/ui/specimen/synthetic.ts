@@ -71,10 +71,12 @@ export const SYNTHETIC_CLUSTER = {
   id: 'ec46e12fcc6d2244',
   errorType: "toHaveText on getByRole('heading', { level: 1 }) at checkout/payments/saved-card.spec.ts:142",
   testIds: [SYNTHETIC_ID],
+  category: 'assertion' as const,
 };
 
 export const SYNTHETIC: ReportTest = {
   testId: SYNTHETIC_ID,
+  category: 'assertion',
   title: 'pays with a saved card and applies the loyalty discount when the basket holds a subscription',
   file: 'checkout/payments/saved-card.spec.ts',
   line: 128,
