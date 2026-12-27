@@ -142,6 +142,17 @@ describe('buildFailureBundle', () => {
     });
   });
 
+  it('lists the image snapshots of a failure by name with the images that exist, without the image data', () => {
+    const data = loadFixture();
+    const failed = data.tests.find((t) => t.testId === EXPORT_FAILURE.id)!;
+    failed.attachments = { screenshots: [], snapshots: [{ name: 'export.png', expected: 'data:image/png;base64,AAAA', actual: 'export-actual.png' }], videos: [], traces: [], custom: [] };
+
+    const bundle = buildFailureBundle(data, OPTS);
+
+    expect(bundle.failures.map((f) => f.snapshots)).toEqual([undefined, [{ name: 'export.png', images: ['expected', 'actual'] }]]);
+    expect(JSON.stringify(bundle)).not.toMatch(/base64|export-actual/);
+  });
+
   it('keeps test ids, files and source paths exact, so a failure can be fetched by its id', () => {
     const data = loadFixture();
     const base = data.tests.find((t) => isFailing(t))!;
@@ -360,6 +371,12 @@ describe('formatFailureText', () => {
         '  History (last 3 runs): passed, failed, skipped · signals: new-failure',
       ].join('\n'),
     );
+  });
+
+  it('prints the image snapshots with the images that exist', () => {
+    const text = formatFailureText({ ...EXPORT_FAILURE, snapshots: [{ name: 'export.png', images: ['expected', 'actual', 'diff'] }, { name: 'new.png', images: ['actual'] }] });
+
+    expect(text.split('\n')).toContain('  Snapshots: export.png (expected, actual, diff), new.png (actual)');
   });
 
   it('leaves out the sections a failure has no data for', () => {

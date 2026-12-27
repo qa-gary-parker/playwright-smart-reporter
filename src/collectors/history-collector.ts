@@ -226,10 +226,14 @@ export class HistoryCollector {
       const videos = result.attachments?.videos ?? [];
       const traces = result.attachments?.traces ?? [];
       const custom = result.attachments?.custom ?? [];
-      const hasAttachments = screenshots.length > 0 || videos.length > 0 || traces.length > 0 || custom.length > 0;
+      const isFile = (src?: string) => !!src && !src.startsWith('data:');
+      const imageSnapshots = (result.attachments?.snapshots ?? [])
+        .map(({ name, expected, actual, diff }) => ({ name, ...(isFile(expected) && { expected }), ...(isFile(actual) && { actual }), ...(isFile(diff) && { diff }) }))
+        .filter(s => s.expected || s.actual || s.diff);
+      const hasAttachments = screenshots.length > 0 || imageSnapshots.length > 0 || videos.length > 0 || traces.length > 0 || custom.length > 0;
 
       const attachments = hasAttachments
-        ? { screenshots, videos, traces, custom }
+        ? { screenshots, ...(imageSnapshots.length > 0 && { snapshots: imageSnapshots }), videos, traces, custom }
         : undefined;
 
       snapshots[result.testId] = {

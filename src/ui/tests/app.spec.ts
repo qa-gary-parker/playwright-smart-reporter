@@ -390,6 +390,66 @@ test('a failed attempt shows its own screenshot and trace in the Attempts sectio
   await expect(page.getByRole('group', { name: /^Attempt \d+ attachments$/ })).toHaveCount(1);
 });
 
+const SAVED_CARD = `screen=failures&mode=light&test=${encodeURIComponent('synthetic::saved-card')}`;
+const PNG = { expected: 'data:image/png;base64,ZXhwZWN0ZWQ=', actual: 'data:image/png;base64,YWN0dWFs', diff: 'data:image/png;base64,ZGlmZg==' };
+const withSnapshots = (page: import('@playwright/test').Page, snapshots: object[]) =>
+  page.addInitScript((list) => {
+    let value: unknown;
+    Object.defineProperty(window, '__SMART_DATA__', {
+      configurable: true,
+      get: () => value,
+      set: (d: { tests: Array<{ testId: string; attachments: { snapshots?: object[] } }> }) => {
+        d.tests.find((t) => t.testId === 'synthetic::saved-card')!.attachments.snapshots = list;
+        value = d;
+      },
+    });
+  }, snapshots);
+
+test('a failed image assertion shows its diff, actual and expected images, one at a time or side by side', async ({ page }) => {
+  await withSnapshots(page, [{ name: 'banner.png', ...PNG }]);
+  await page.goto(url(SAVED_CARD));
+  const snapshot = page.getByRole('article', { name: 'Test detail' }).getByRole('figure', { name: 'banner.png' });
+  const tabs = snapshot.getByRole('tablist', { name: 'banner.png view' }).getByRole('tab');
+  const shown = () => snapshot.getByRole('button', { name: /^Open / }).evaluateAll((buttons) => buttons.map((b) => [b.getAttribute('aria-label'), b.querySelector('img')!.getAttribute('src')]));
+
+  await expect(tabs).toHaveText(['Diff', 'Actual', 'Expected', 'Side by side']);
+  await expect(tabs.nth(0)).toHaveAttribute('aria-selected', 'true');
+  expect(await shown()).toEqual([['Open banner.png, diff', PNG.diff]]);
+  await tabs.nth(1).click();
+  await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
+  expect(await shown()).toEqual([['Open banner.png, actual', PNG.actual]]);
+  await tabs.nth(2).click();
+  await expect(tabs.nth(2)).toHaveAttribute('aria-selected', 'true');
+  expect(await shown()).toEqual([['Open banner.png, expected', PNG.expected]]);
+  await tabs.nth(3).click();
+  await expect(tabs.nth(3)).toHaveAttribute('aria-selected', 'true');
+  expect(await shown()).toEqual([
+    ['Open banner.png, expected', PNG.expected],
+    ['Open banner.png, actual', PNG.actual],
+  ]);
+
+  await snapshot.getByRole('button', { name: 'Open banner.png, actual' }).click();
+  await expect(page.getByRole('dialog', { name: 'banner.png, actual' }).getByRole('img')).toHaveAttribute('src', PNG.actual);
+});
+
+test('a snapshot with no baseline shows the actual image and no view switch', async ({ page }) => {
+  await withSnapshots(page, [{ name: 'new.png', actual: PNG.actual }]);
+  await page.goto(url(SAVED_CARD));
+  const snapshot = page.getByRole('article', { name: 'Test detail' }).getByRole('figure', { name: 'new.png' });
+
+  await expect(snapshot.getByRole('button', { name: 'Open new.png, actual' }).locator('img')).toHaveAttribute('src', PNG.actual);
+  await expect(snapshot.getByRole('tablist')).toHaveCount(0);
+});
+
+test('the gallery shows one tile for a snapshot, with its diff image', async ({ page }) => {
+  await withSnapshots(page, [{ name: 'banner.png', ...PNG }]);
+  await page.goto(url('screen=gallery&mode=light'));
+  const tile = page.getByRole('button', { name: /^Open snapshot banner\.png for pays with a saved card/ });
+
+  await expect(tile.locator('img')).toHaveAttribute('src', PNG.diff);
+  await expect(page.locator(`img[src="${PNG.actual}"], img[src="${PNG.expected}"]`)).toHaveCount(0);
+});
+
 const withAttemptDiff = (page: import('@playwright/test').Page, attemptDiff: object) =>
   page.addInitScript((diff) => {
     let value: unknown;
