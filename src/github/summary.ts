@@ -81,7 +81,7 @@ export function renderSummary(data: JsonExportData, opts: SummaryOptions): strin
       ? `**Quality gates: passed${warnings ? ` with ${warningText}` : ''}** (${checked.length - warnings} of ${checked.length} rules passed)`
       : `**Quality gates: failed** (${breached} of ${checked.length} rules breached${warnings ? `, ${warningText}` : ''})`);
     out.push('', ...table(['Rule', 'Actual', 'Threshold', 'Result'], gates.rules.map((r) => [
-      ruleLabel(r),
+      r.id !== undefined ? code(r.id) : `${ruleLabel({ ...r, scope: undefined })}${r.scope ? ` (${code(r.scope)})` : ''}`,
       r.actual,
       r.threshold,
       r.skipped ? 'Skipped' : r.passed ? 'Passed' : isWarning(r) ? 'Warning' : 'Failed',

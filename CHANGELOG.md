@@ -16,6 +16,9 @@ All notable changes to this project will be documented in this file.
 ### Changed
 - **Snapshot images left `attachments.screenshots`.** The expected, actual and diff images of an image snapshot are now in the new `attachments.snapshots` (`[{ name, expected?, actual?, diff? }]`). An `onData` function that reads them from `screenshots` must read `snapshots` instead.
 
+### Fixed
+- **Quality gate names in the summary and the comments.** A rule scoped to a tag such as `@critical` mentioned the user or team with that name in the pull request comment. A line break or a pipe in a rule `id` broke the table. Rule ids and scopes now show as code.
+
 ## [4.1.0] - 2026-12-25
 
 A quality gate that passed on 4.0.3 can now fail: any gate CLI run, with or without `noExpiredQuarantine`, exits 1 when the quarantine file lacks a valid `generatedAt` or a list of entries. Files the reporter writes are not affected.

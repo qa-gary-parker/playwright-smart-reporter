@@ -104,10 +104,16 @@ describe('renderSummary', () => {
       '',
       '| Rule | Actual | Threshold | Result |',
       '|---|---|---|---|',
-      '| critical paths | 100% | ≥ 100% | Passed |',
-      '| Max flaky rate (project chromium) | 50% | ≤ 2% | Warning |',
-      '| Max failures (tag @x) | N/A | ≤ 0 | Skipped |',
+      '| `critical paths` | 100% | ≥ 100% | Passed |',
+      '| Max flaky rate (`project chromium`) | 50% | ≤ 2% | Warning |',
+      '| Max failures (`tag @x`) | N/A | ≤ 0 | Skipped |',
     ]);
+  });
+
+  it('keeps a rule id with a line break and a pipe in one table cell', () => {
+    const qualityGates = { passed: false, rules: [{ rule: 'maxFailures', passed: false, actual: '1', threshold: '≤ 0', id: 'critical\n@shop | pay' }] };
+    const lines = renderSummary({ ...data, qualityGates }, { workspace: WORKSPACE }).split('\n');
+    expect(lines[lines.indexOf('| Rule | Actual | Threshold | Result |') + 2]).toBe('| `critical @shop \\| pay` | 1 | ≤ 0 | Failed |');
   });
 
   it('renders a passing run without gate, failure or flaky sections or a link', () => {
