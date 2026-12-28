@@ -11,6 +11,7 @@ All notable changes to this project will be documented in this file.
 - **MCP run tools.** `get_run_summary`, `list_clusters` and `list_flaky_tests` join the three failure tools. The failure bundle gains the optional `summary`, `clusters` and `flaky` fields; `schemaVersion` stays 1. See [MCP server](README.md#mcp-server).
 - **`onEnd` option.** A function that runs after the report, the exports and the history are written. It gets the report data, the paths of the files written and the quality gate result. See [Running Code After the Report](README.md#running-code-after-the-report).
 - **Text attachment preview.** A `text/plain`, `text/markdown`, `text/csv` or `application/json` attachment of 64 KB or less opens in the test detail without a download. The report data has the content as `text` on the attachment. With `redact`, the preview is redacted.
+- **GitLab merge request comment.** `npx playwright-smart-reporter gitlab` writes the run summary as one comment on the merge request and updates it on each merge request pipeline. It needs a project access token with the `api` scope in `GITLAB_TOKEN`; on GitLab.com, project access tokens need the Premium or Ultimate tier. See [GitLab Merge Requests](README.md#gitlab-merge-requests).
 
 ### Changed
 - **Snapshot images left `attachments.screenshots`.** The expected, actual and diff images of an image snapshot are now in the new `attachments.snapshots` (`[{ name, expected?, actual?, diff? }]`). An `onData` function that reads them from `screenshots` must read `snapshots` instead.

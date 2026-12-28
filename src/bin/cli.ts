@@ -16,6 +16,7 @@ Commands:
   failures  Print the redacted failure bundle for coding agents
   mcp       Serve the failure bundle to coding agents over MCP (stdio)
   github    Publish a JSON export to GitHub (job summary, annotations, PR comment, opt-in issues)
+  gitlab    Publish a JSON export to GitLab (one merge request comment)
 
 Run playwright-smart-reporter <command> --help for command-specific help.
 `);
@@ -247,6 +248,32 @@ Options:
   });
 }
 
+async function runGitlab(): Promise<void> {
+  if (hasFlag('--help')) {
+    console.log(`
+Usage: playwright-smart-reporter gitlab [options]
+
+Publish a JSON export to GitLab CI: create or update one comment on the merge request.
+Needs GITLAB_TOKEN, a project access token with the api scope; CI_JOB_TOKEN cannot
+create comments. On GitLab.com, project access tokens need the Premium or Ultimate tier.
+Without a merge request or a token, in a fork, and on an API error,
+the command prints the summary to the job log and the exit code stays 0.
+
+Options:
+  --data <path>         Path to smart-report-data.json (default: smart-report-data.json)
+  --report-url <url>    Link to the uploaded report (default: the pipeline page)
+  --help                Show this help
+`);
+    return;
+  }
+
+  const { runGitlabCommand } = await import('../gitlab');
+  process.exitCode = await runGitlabCommand({
+    dataPath: parseFlag('--data') ?? 'smart-report-data.json',
+    reportUrl: parseFlag('--report-url'),
+  });
+}
+
 async function runFailures(): Promise<void> {
   if (hasFlag('--help')) {
     console.log(`
@@ -315,6 +342,9 @@ async function main(): Promise<void> {
       break;
     case 'github':
       await runGithub();
+      break;
+    case 'gitlab':
+      await runGitlab();
       break;
     case 'failures':
       await runFailures();

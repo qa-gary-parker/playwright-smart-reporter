@@ -51,6 +51,7 @@ Run your tests and open the generated `smart-report.html`. It opens over `file:/
 - Quality gates and auto-quarantine of flaky tests
 - JSON, JUnit XML, CTRF, and PDF exports
 - GitHub job summary, annotations, and one sticky pull request comment
+- One sticky GitLab merge request comment
 - A redacted failure bundle, CLI, and MCP server for coding agents
 - Command palette, filter tokens, grouping, deep links, and a full keyboard map
 - Four theme modes, seven accents, and custom colours
@@ -1761,6 +1762,46 @@ npx playwright-smart-reporter github --data smart-report-data.json --issues
 - One run files at most 5 clusters, largest first. The log says how many it left out.
 - Without `issues: write`, the command logs a warning and exits with 0, as for the pull request comment. It needs `GITHUB_REPOSITORY`, which GitHub Actions sets.
 - Run it on your default branch. On a pull request, a new cluster is often caused by the change under review.
+
+### GitLab Merge Requests
+
+The `gitlab` command writes the same summary as one comment on the merge request. Each merge request pipeline updates that comment.
+
+Turn on the JSON export, then run the command after your tests:
+
+```yaml
+test:
+  rules:
+    - if: $CI_PIPELINE_SOURCE == 'merge_request_event'
+  script:
+    - npm ci
+    - npx playwright test
+  after_script:
+    - npx playwright-smart-reporter gitlab --data smart-report-data.json --report-url "$CI_JOB_URL/artifacts/file/smart-report.html"
+  artifacts:
+    when: always
+    paths: [smart-report.html, smart-report-data.json]
+```
+
+Token setup:
+
+1. Create a project access token with the `api` scope and the Reporter role (**Settings > Access tokens**). `CI_JOB_TOKEN` can read merge request comments and cannot create them. On GitLab.com, project access tokens need the Premium or Ultimate tier. The command is not tested with a personal access token.
+2. Add it as the CI/CD variable `GITLAB_TOKEN` (**Settings > CI/CD > Variables**). Mask it. Do not protect it, or pipelines on unprotected branches do not get it. Each pipeline in the project, on each branch, can then read the token.
+
+| Option | Default | Description |
+|---|---|---|
+| `--data` | `smart-report-data.json` | Path to the JSON export, resolved from the working directory. When the reporter writes under `testDir` (the `rootDir` default), point it there, e.g. `tests/smart-report-data.json`, or set `relativeToCwd: true` |
+| `--report-url` | pipeline page | Link to the uploaded report |
+
+- The comment is written only in merge request pipelines, which set `CI_MERGE_REQUEST_IID`. Other pipelines print the summary to the job log.
+- The `rules:` in the example run the job only in merge request pipelines. Add your own rules if the tests must also run in branch pipelines.
+- Run the command one time for each pipeline. With `parallel:` or shards, each job writes to the same comment and the comment shows the totals of the last job only. Merge the reports with `npx playwright merge-reports` first, then run the command on the export of the merged run.
+- A merge request pipeline that runs in a fork has no access to the token. The command prints the summary to the job log.
+- Without `GITLAB_TOKEN`, and on an HTTP 401, an HTTP 403 or another API error, the command prints the summary and a warning to the job log. The exit code stays 0.
+- Only a data file that it cannot read makes the command exit with 1. GitLab ignores the exit code of `after_script`, so the job stays green and the job log has an `Error:` line.
+- The command updates only a comment that the token's own user wrote.
+- Each request to GitLab stops after 15 seconds.
+- There are no annotations and no issues for GitLab.
 
 ### Azure DevOps
 
