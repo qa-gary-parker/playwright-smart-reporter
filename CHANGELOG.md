@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [4.2.1] - 2026-12-28
+
 A quality gate that passed on 4.2.0 can now fail. With `excludeKnownFailures`, known timeouts that name no action count. With `noNewClusters`, a test timeout that interrupts an action has a new cluster id, so it counts as new in the first run after the upgrade.
 
 ### Fixed
