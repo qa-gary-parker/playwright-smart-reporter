@@ -12,14 +12,12 @@ import type {
 import type { CoverageSummary, ReportCluster } from '../report-data/schema';
 import { computeRunStats, runStabilityGrade, type RunStats } from '../utils/run-stats';
 import { isFailedTest } from '../utils/flakiness';
+import { isBareTimeout } from '../utils/error-stack';
 import { compilePattern } from '../analyzers/ownership';
 import { isExpired } from '../quarantine/quarantine-generator';
 
 // The run's failure clusters. The evaluator gets none when clustering is off.
 type GateClusters = Array<Pick<ReportCluster, 'testIds' | 'tracking' | 'known'>>;
-
-// Every such timeout in a file has the same cluster id, whatever its cause, so a known entry must not exclude it.
-const BARE_TEST_TIMEOUT = /^Test timeout of \d+ms exceeded\.$/;
 
 const gradeMap: Record<string, number> = { A: 5, B: 4, C: 3, D: 2, F: 1 };
 
@@ -121,7 +119,8 @@ export class QualityGateEvaluator {
     quarantine?: QuarantineFile | null,
   ): QualityGateResult {
     const { rules: entries = [], excludeKnownFailures, ...flat } = config;
-    const bareTimeouts = new Set(results.filter(r => BARE_TEST_TIMEOUT.test(r.error?.trim() ?? '')).map(r => r.testId));
+    // Bare timeouts in one file share a cluster id, whatever their cause, so a known entry must not exclude them.
+    const bareTimeouts = new Set(results.filter(r => r.error && isBareTimeout(r.error)).map(r => r.testId));
     const gateClusters = clusters?.map(c => (c.known && c.testIds.some(id => bareTimeouts.has(id)) ? { ...c, known: undefined } : c));
     const known = excludeKnownFailures === true ? new Set((gateClusters ?? []).filter(c => c.known).flatMap(c => c.testIds)) : undefined;
     const rules = this.evaluateRules(flat, results, comparison, coverage, gateClusters, quarantine, known);

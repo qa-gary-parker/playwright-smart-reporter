@@ -1166,6 +1166,20 @@ describe('QualityGateEvaluator', () => {
       });
     });
 
+    it.each([
+      'Test timeout of 30000ms exceeded while running "beforeEach" hook.\n    at /repo/tests/pay.spec.ts:5:8',
+      'Test timeout of 30000ms exceeded while setting up "db".',
+      'Tearing down "db" exceeded the test timeout of 30000ms.',
+      '"beforeAll" hook timeout of 30000ms exceeded.\n    at /repo/tests/pay.spec.ts:7:35',
+      '"skip" modifier timeout of 30000ms exceeded.',
+      'Fixture "db" timeout of 500ms exceeded during setup.',
+      'Worker teardown timeout of 30000ms exceeded while tearing down "db".',
+    ])('counts a known timeout that names no action: %s', (error) => {
+      const tests = [createTestResult({ testId: 'a', error, status: 'timedOut', outcome: 'unexpected' })];
+      expect(evaluator.evaluate({ maxFailures: 0, excludeKnownFailures: true }, tests, undefined, undefined, [cluster(['a'], 'recurring', true)]).rules)
+        .toEqual([{ rule: 'maxFailures', passed: false, actual: '1', threshold: '≤ 0' }]);
+    });
+
     it('still skips noNewClusters without cluster history', () => {
       const untracked = { testIds: ['c'] };
       expect(run({ noNewClusters: true, excludeKnownFailures: true }, [cluster(['a', 'b'], 'new', true), untracked as ReturnType<typeof cluster>]).rules).toEqual([

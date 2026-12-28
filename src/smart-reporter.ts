@@ -78,7 +78,8 @@ import { QualityGateEvaluator, formatGateReport, validateQualityGates } from './
 import { QuarantineGenerator, quarantineEvents, isExpired, describeQuarantineEntry } from './quarantine';
 import { KNOWN_FAILURES_FILE, describeKnownFailureEntry, markKnownFailures, readKnownFailures } from './analyzers/known-failures';
 import { generateExecutivePdf, type PdfThemeName } from './generators/executive-pdf';
-import { formatDuration, stripAnsiCodes, sanitizeFilename, detectCIInfo, isFailedTest, isFlakyTest } from './utils';
+import { formatDuration, sanitizeFilename, detectCIInfo, isFailedTest, isFlakyTest } from './utils';
+import { failureError } from './utils/error-stack';
 import { buildRunSummary, computeRunStats } from './utils/run-stats';
 import { readHistoryFile, readRunFiles, rebuildHistory, limitHistory } from './utils/history-merge';
 import { buildPlaywrightStyleAiPrompt } from './ai/prompt-builder';
@@ -426,11 +427,10 @@ class SmartReporter implements Reporter {
 
     // Add error if failed (strip ANSI codes for clean display)
     if (result.status === 'failed' || result.status === 'timedOut') {
-      const error = result.errors[0];
-      if (error) {
-        const rawError = error.stack || error.message || 'Unknown error';
-        testData.error = stripAnsiCodes(rawError);
-        if (error.snippet) testData.errorSnippet = stripAnsiCodes(error.snippet);
+      if (result.errors.length > 0) {
+        const error = failureError(result.errors);
+        testData.error = error.text;
+        if (error.snippet) testData.errorSnippet = error.snippet;
         if (error.location) {
           testData.errorLocation = { ...error.location, file: path.relative(this.outputDir, error.location.file) };
         }
