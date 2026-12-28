@@ -18,6 +18,9 @@ import { isExpired } from '../quarantine/quarantine-generator';
 // The run's failure clusters. The evaluator gets none when clustering is off.
 type GateClusters = Array<Pick<ReportCluster, 'testIds' | 'tracking' | 'known'>>;
 
+// Every such timeout in a file has the same cluster id, whatever its cause, so a known entry must not exclude it.
+const BARE_TEST_TIMEOUT = /^Test timeout of \d+ms exceeded\.$/;
+
 const gradeMap: Record<string, number> = { A: 5, B: 4, C: 3, D: 2, F: 1 };
 
 export const GATE_RULES = ['maxFailures', 'minPassRate', 'maxFlakyRate', 'minStabilityGrade', 'noNewFailures', 'maxA11yViolations', 'maxA11yCritical', 'maxA11ySerious', 'minCoverage', 'maxDurationRegression', 'noNewFlaky', 'noNewClusters', 'noExpiredQuarantine'] as const satisfies ReadonlyArray<keyof QualityGateConfig>;
@@ -118,12 +121,14 @@ export class QualityGateEvaluator {
     quarantine?: QuarantineFile | null,
   ): QualityGateResult {
     const { rules: entries = [], excludeKnownFailures, ...flat } = config;
-    const known = excludeKnownFailures === true ? new Set((clusters ?? []).filter(c => c.known).flatMap(c => c.testIds)) : undefined;
-    const rules = this.evaluateRules(flat, results, comparison, coverage, clusters, quarantine, known);
+    const bareTimeouts = new Set(results.filter(r => BARE_TEST_TIMEOUT.test(r.error?.trim() ?? '')).map(r => r.testId));
+    const gateClusters = clusters?.map(c => (c.known && c.testIds.some(id => bareTimeouts.has(id)) ? { ...c, known: undefined } : c));
+    const known = excludeKnownFailures === true ? new Set((gateClusters ?? []).filter(c => c.known).flatMap(c => c.testIds)) : undefined;
+    const rules = this.evaluateRules(flat, results, comparison, coverage, gateClusters, quarantine, known);
 
     for (const { id, scope, severity, ...rule } of entries) {
       const tests = scope ? results.filter(inScope(scope)) : results;
-      const [result] = this.evaluateRules(rule, tests, scope ? scopeComparison(comparison, tests) : comparison, coverage, clusters, quarantine, known);
+      const [result] = this.evaluateRules(rule, tests, scope ? scopeComparison(comparison, tests) : comparison, coverage, gateClusters, quarantine, known);
       if (!result) continue;
       const scopeText = scope && describeScope(scope);
       rules.push({

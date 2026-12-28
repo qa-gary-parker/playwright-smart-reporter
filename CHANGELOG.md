@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+A quality gate that passed on 4.2.0 with `excludeKnownFailures` can now fail: see the fix below.
+
+### Fixed
+- **Known test timeouts count in the quality gates.** With `excludeKnownFailures`, one known `Test timeout of 30000ms exceeded.` entry left every later timeout in the same file out of the gates. The gates now always count a test whose first error is only that message. The report still labels it Known.
+
 ## [4.2.0] - 2026-12-28
 
 ### Added

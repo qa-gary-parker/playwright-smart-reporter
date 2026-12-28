@@ -1145,6 +1145,27 @@ describe('QualityGateEvaluator', () => {
       ]);
     });
 
+    it('counts a bare test timeout in a known cluster, and still excludes a timeout that names more', () => {
+      const timedOut = (testId: string, error: string) => createTestResult({ testId, error, status: 'timedOut', outcome: 'unexpected' });
+      const tests = [
+        timedOut('a', 'Test timeout of 30000ms exceeded.'),
+        timedOut('b', 'Test timeout of 5000ms exceeded.'),
+        timedOut('c', "Error: locator.click: Test timeout of 30000ms exceeded.\nCall log:\n  - waiting for getByTestId('pay')"),
+        passing('d'),
+      ];
+      const changes = { ...createComparison().changes, newFailures: tests.slice(0, 3) };
+      const clusters = [cluster(['a', 'b'], 'new', true), cluster(['c'], 'new', true)];
+      expect(evaluator.evaluate({ ...config, excludeKnownFailures: true }, tests, createComparison({ changes }), undefined, clusters)).toEqual({
+        passed: false,
+        rules: [
+          { rule: 'maxFailures', passed: false, actual: '2 (1 known excluded)', threshold: '≤ 0' },
+          { rule: 'minPassRate', passed: false, actual: '33.3% (1 known excluded)', threshold: '≥ 100%' },
+          { rule: 'noNewFailures', passed: false, actual: '2 (1 known excluded)', threshold: '≤ 0' },
+          { rule: 'noNewClusters', passed: false, actual: '1 (1 known excluded)', threshold: '≤ 0' },
+        ],
+      });
+    });
+
     it('still skips noNewClusters without cluster history', () => {
       const untracked = { testIds: ['c'] };
       expect(run({ noNewClusters: true, excludeKnownFailures: true }, [cluster(['a', 'b'], 'new', true), untracked as ReturnType<typeof cluster>]).rules).toEqual([
