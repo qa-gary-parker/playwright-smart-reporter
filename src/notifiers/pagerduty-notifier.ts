@@ -1,4 +1,5 @@
 import type { RunStats } from '../utils/run-stats';
+import { requestTimeout } from './timeout';
 
 export class PagerDutyNotifier {
   private routingKey: string;
@@ -15,6 +16,7 @@ export class PagerDutyNotifier {
     try {
       const response = await fetch('https://events.pagerduty.com/v2/enqueue', {
         method: 'POST',
+        signal: requestTimeout(),
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           routing_key: this.routingKey,
