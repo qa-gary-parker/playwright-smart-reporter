@@ -218,6 +218,35 @@ describe('NotificationManager', () => {
     });
   });
 
+  describe('Slack escaping', () => {
+    const title = 'shows <!channel> & <b>';
+    const escaped = 'shows &lt;!channel&gt; &amp; &lt;b&gt;';
+    const slack: NotificationConfig = { channel: 'slack', config: { webhookUrl: 'https://hooks/slack' }, owners: ['@org/a'], quarantineEvents: true };
+    const teams: NotificationConfig = { ...slack, channel: 'teams', config: { webhookUrl: 'https://hooks/teams' } };
+    const test = failing({ title, owners: ['@org/a'] });
+    const texts = () => requests().map(r => r.body.text);
+
+    it('escapes the values in a template and keeps the markup of the template', async () => {
+      await new NotificationManager([{ ...slack, template: '<!here> {{failedTests}}' }, { ...teams, template: '<b>{{failedTests}}</b>' }]).notify([test], NOW);
+
+      expect(texts()).toEqual([`<!here> ${escaped}`, `<b>${title}</b>`]);
+    });
+
+    it('escapes the default, first-failure and quarantine messages for Slack only', async () => {
+      const manager = new NotificationManager([slack, teams]);
+      await manager.notify([test], NOW);
+      await manager.notifyFirstFailure(test);
+      await manager.notifyQuarantine([{ kind: 'released', entry: { testId: 'a', title, file: 'a.spec.ts', quarantinedAt: '2026-10-01T00:00:00.000Z', owners: ['@org/a'] } }]);
+
+      const messages = (t: string) => [
+        `Test Run: 0/1 passed (0%) — 1 failures owned by @org/a: ${t}`,
+        `First failure detected: "${t}" in test.spec.ts`,
+        `Quarantine changes:\nreleased: "${t}" in a.spec.ts, @org/a`,
+      ];
+      expect(texts()).toEqual(messages(escaped).flatMap((m, i) => [m, messages(title)[i]]));
+    });
+  });
+
   describe('webhook payloadTemplate', () => {
     it('JSON-escapes values in the webhook body and leaves Slack text unescaped', async () => {
       const title = 'says "hi" from C:\\tmp $\' end';
@@ -437,6 +466,12 @@ describe('NotificationManager', () => {
           ],
         },
       }]);
+    });
+
+    it('escapes the test titles in the Slack summary', async () => {
+      await new SlackNotifier('https://hooks.slack.com/legacy').notify([failing({ title: 'shows <!channel> & <b>' })]);
+
+      expect(requests()[0].body.blocks[1].text.text).toBe('*Failed Tests:*\n• shows &lt;!channel&gt; &amp; &lt;b&gt;');
     });
 
     it('posts a Teams MessageCard of the first five failures, and nothing for a run without failures', async () => {

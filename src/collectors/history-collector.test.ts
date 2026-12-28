@@ -571,6 +571,18 @@ describe('HistoryCollector', () => {
       expect(fs.readdirSync(path.join(outputDir, 'history-runs')).sort()).toEqual(['run-3.json', 'run-4.json']);
     });
 
+    it('keeps the tests of every shard in the drilldown snapshot of a run', () => {
+      const options = { runId: 'ci-3', enableHistoryDrilldown: true };
+      const snapshot = () => JSON.parse(fs.readFileSync(path.join(outputDir, 'history-runs/run-ci-3.json'), 'utf8')).tests;
+      const statuses = () => Object.values<{ testId: string; status: string }>(snapshot()).map((t) => [t.testId, t.status]);
+      runIn(outputDir, options, [createTestResult({ testId: 'a', status: 'failed' })], { current: 1, total: 2 });
+      runIn(outputDir, options, [createTestResult({ testId: 'b' })], { current: 2, total: 2 });
+      expect(statuses()).toEqual([['a', 'failed'], ['b', 'passed']]);
+
+      runIn(outputDir, options, [createTestResult({ testId: 'a' })], { current: 1, total: 2 });
+      expect(statuses()).toEqual([['a', 'passed'], ['b', 'passed']]);
+    });
+
     it('leaves the preview text of an attachment out of the drilldown snapshot', () => {
       const custom = [{ name: 'notes', contentType: 'text/plain', body: 'aGk=', text: 'hi' }];
       const result = createTestResult({ attachments: { screenshots: [], videos: [], traces: [], custom } });

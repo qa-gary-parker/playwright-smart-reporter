@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- **Slack messages show `<`, `>` and `&` in test titles.** Slack read these characters as markup, so a title could hide text or mention a channel. The reporter now escapes the values it adds to a message. Markup in your own `template` still works.
+- **The first-failure alert arrives before the run ends.** With `live.notifyOnFirstFailure`, the process could end before the alert was sent. The reporter now waits for it. It also sends the alert when the run stops before a failed test is retried, such as at the global timeout.
+- **A closed page or browser is in the `infrastructure` category.** Failures with `Target closed`, `Page closed`, `Browser closed` or `Frame was detached` were in `other` or `navigation`. An app message such as `Your session page has been closed` is now in `other`.
+- **Drilldown shows the tests of every shard.** With `enableHistoryDrilldown`, shards that share a folder and a `runId` replaced each other's snapshot, so a past run showed only one shard.
+- **History › Compare lists new flaky tests.** `comparison.changes.newFlaky` is also in the report data that `onData` and `onEnd` get.
+- **"Fix Consistently Failing Tests" needs 5 runs.** The recommendation listed a test after two failed runs. It now leaves out tests with insufficient history.
+- **AI analysis never sends an empty prompt.** A failure with no error details had an empty prompt. The reporter now builds one from the test.
+
 ## [4.2.1] - 2026-12-28
 
 A quality gate that passed on 4.2.0 can now fail. With `excludeKnownFailures`, known timeouts that name no action count. With `noNewClusters`, a test timeout that interrupts an action has a new cluster id, so it counts as new in the first run after the upgrade.

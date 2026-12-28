@@ -200,7 +200,7 @@ describe('MCP server over stdio (end to end)', () => {
       data.comparison = {
         baselineRun: BASELINE_RUN,
         currentRun: BASELINE_RUN,
-        changes: { newFailures: [LOGIN_ID], fixedTests: ['tests/home.spec.ts::renders'], newTests: [], regressions: [], improvements: [], notInBaseline: [] },
+        changes: { newFailures: [LOGIN_ID], fixedTests: ['tests/home.spec.ts::renders'], newTests: [], regressions: [], improvements: [], notInBaseline: [], newFlaky: [] },
       };
       run = await connect(writeFailureBundle(data, { ...OPTS, outputDir: path.join(dir, 'run') }));
 

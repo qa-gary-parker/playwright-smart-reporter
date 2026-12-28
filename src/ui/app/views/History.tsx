@@ -105,6 +105,7 @@ function Heatmap() {
 
 const COMPARE_GROUPS: Array<[ComparisonKey, string]> = [
   ['newFailures', 'New failures'],
+  ['newFlaky', 'New flaky tests'],
   ['regressions', 'Performance regressions'],
   ['fixedTests', 'Fixed'],
   ['improvements', 'Performance improvements'],

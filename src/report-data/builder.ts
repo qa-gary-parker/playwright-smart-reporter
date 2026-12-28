@@ -57,7 +57,7 @@ export interface ReportInput {
   run?: { start: number; duration: number; merged: boolean };
 }
 
-const COMPARISON_KEYS: ComparisonKey[] = ['newFailures', 'fixedTests', 'newTests', 'regressions', 'improvements', 'notInBaseline'];
+const COMPARISON_KEYS: ComparisonKey[] = ['newFailures', 'fixedTests', 'newTests', 'regressions', 'improvements', 'notInBaseline', 'newFlaky'];
 
 export function summarize(results: TestResultData[], duration: number): ReportSummary {
   // The per-test 'flaky' signal also reads history; the run's flaky count is passed on retry only.
