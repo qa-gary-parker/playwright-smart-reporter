@@ -52,7 +52,7 @@ export function isBareTimeout(error: string): boolean {
 export function failureError(errors: TestError[]): { text: string; location?: TestError['location']; snippet?: string } {
   const text = (e: TestError) => stripAnsiCodes(e.stack || e.message || 'Unknown error');
   const [first, ...rest] = errors;
-  const action = isBareTimeout(text(first)) ? rest.find((e) => INTERRUPTED_ACTION.test(text(e))) : undefined;
+  const action = isBareTimeout(text(first)) ? rest.find((e) => INTERRUPTED_ACTION.test(text(e)) && !isBareTimeout(text(e))) : undefined;
   const { location, snippet } = action ?? first;
   return {
     text: action ? `${parseError(text(first)).message}\n${text(action)}` : text(first),

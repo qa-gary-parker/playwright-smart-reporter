@@ -30,6 +30,12 @@ describe('failureError', () => {
     expect(failureError([timeout, { message: 'Error: cleanup broke', location: at(9) }])).toEqual({ text: 'Test timeout of 1500ms exceeded.' });
   });
 
+  it('does not add a second timeout that names no action', () => {
+    const afterEach = { stack: 'Test timeout of 1500ms exceeded while running "afterEach" hook.\n    at /repo/pay.spec.ts:9:8', location: at(9) };
+    expect(failureError([timeout, afterEach])).toEqual({ text: 'Test timeout of 1500ms exceeded.' });
+    expect(failureError([timeout, afterEach, click]).text).toBe(`Test timeout of 1500ms exceeded.\n${clickText}`);
+  });
+
   it('keeps only the first error when it is not a bare timeout', () => {
     expect(failureError([{ message: 'Error: first', location: at(1) }, click])).toEqual({ text: 'Error: first', location: at(1) });
   });
