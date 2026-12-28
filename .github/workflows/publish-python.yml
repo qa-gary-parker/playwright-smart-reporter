@@ -4,6 +4,13 @@ on:
   push:
     tags:
       - "python-v*"
+  pull_request:
+    paths:
+      - "python/**"
+      - "src/**"
+      - "scripts/build-ui.mjs"
+      - "package.json"
+      - ".github/workflows/publish-python.yml"
   workflow_dispatch:
 
 permissions:

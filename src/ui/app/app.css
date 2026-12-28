@@ -1256,6 +1256,7 @@ a.lines__label {
 }
 
 .heatmap__label {
+  display: block;
   overflow: hidden;
   color: var(--text);
   font-size: var(--text-sm);

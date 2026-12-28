@@ -1,9 +1,14 @@
-import { afterEach, describe, it, expect } from 'vitest';
+import { afterEach, describe, it, expect, vi } from 'vitest';
 import { buildSseHandler, type SseClient, type SseHandler } from '../live/sse-handler';
 import { spawn } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+
+vi.mock('fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('fs')>();
+  return { ...actual, watch: vi.fn(actual.watch) };
+});
 
 describe('buildSseHandler', () => {
   it('sends new JSONL lines as SSE events', async () => {
@@ -107,6 +112,33 @@ describe('SSE handler: file truncation and recreation', () => {
 
     handler.stop();
     fs.unlinkSync(tmpFile);
+  });
+});
+
+describe('SSE handler: polling without a file watcher', () => {
+  it('sends each line once', async () => {
+    const tmpFile = path.join(os.tmpdir(), `sse-poll-${Date.now()}.jsonl`);
+    const sent: string[] = [];
+    fs.writeFileSync(tmpFile, '{"event":"start","totalExpected":2}\n');
+    const watch = vi.mocked(fs.watch);
+    const actualWatch = watch.getMockImplementation()!;
+    watch.mockImplementation(() => { throw new Error('ENOSPC: System limit for number of file watchers reached'); });
+
+    const handler = buildSseHandler(tmpFile);
+    try {
+      handler.addClient({ write: (data) => { sent.push(data); return true; }, end: () => {} });
+      fs.appendFileSync(tmpFile, '{"event":"test","testId":"t1","status":"passed"}\n');
+      await new Promise(r => setTimeout(r, 1300)); // two polls
+    } finally {
+      handler.stop();
+      watch.mockImplementation(actualWatch);
+      fs.unlinkSync(tmpFile);
+    }
+
+    expect(sent.filter(s => s.startsWith('data:'))).toEqual([
+      'data: {"event":"start","totalExpected":2}\n\n',
+      'data: {"event":"test","testId":"t1","status":"passed"}\n\n',
+    ]);
   });
 });
 

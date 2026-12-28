@@ -249,12 +249,14 @@ describe('detectCIInfo', () => {
     });
 
     // On pull request builds BUILD_SOURCEVERSION is the merge commit.
-    it('records the pull request source commit, number and target branch', () => {
+    it('records the pull request source branch and commit, number and target branch', () => {
       Object.assign(process.env, {
         TF_BUILD: 'True',
+        BUILD_SOURCEBRANCH: 'refs/pull/901/merge',
         BUILD_SOURCEVERSION: MERGE,
         BUILD_BUILDID: '556',
         BUILD_REPOSITORY_URI: 'https://github.com/acme/shop',
+        SYSTEM_PULLREQUEST_SOURCEBRANCH: 'refs/heads/feature/cart',
         SYSTEM_PULLREQUEST_SOURCECOMMITID: HEAD,
         SYSTEM_PULLREQUEST_PULLREQUESTID: '901',
         SYSTEM_PULLREQUEST_PULLREQUESTNUMBER: '7',
@@ -263,6 +265,7 @@ describe('detectCIInfo', () => {
 
       expect(detectCIInfo()).toEqual({
         provider: 'azure',
+        branch: 'feature/cart',
         commit: 'feedc0de',
         buildId: '556',
         sha: HEAD,

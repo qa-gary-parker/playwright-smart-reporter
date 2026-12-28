@@ -4,6 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- **The live page shows each event once without a file watcher.** When the system could not watch the events file, the server sent every earlier event again at each poll.
+- **The health digest needs enough runs.** A test is recovered only if it was flaky before, by the same rule as the report. A test that failed every run is not. A performance change needs 3 passing runs before the period and 3 in it.
+- **Azure DevOps pull requests show the source branch.** The report showed `refs/pull/<id>/merge`.
+- **The CTRF export has the full commit hash.** `environment.commit` had only the first 8 characters.
+- **Screen readers read the row headers in History › Reliability as links.** The row header role had replaced the link role.
+- **The Quarantine panel leaves out an empty threshold.** It showed `threshold` with no number when the report had none.
+
 ## [4.2.1] - 2026-12-28
 
 A quality gate that passed on 4.2.0 can now fail. With `excludeKnownFailures`, known timeouts that name no action count. With `noNewClusters`, a test timeout that interrupts an action has a new cluster id, so it counts as new in the first run after the upgrade.
