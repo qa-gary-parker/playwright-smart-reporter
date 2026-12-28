@@ -12,6 +12,7 @@ import type {
 import type { CoverageSummary, ReportCluster } from '../report-data/schema';
 import { computeRunStats, runStabilityGrade, type RunStats } from '../utils/run-stats';
 import { isFailedTest } from '../utils/flakiness';
+import { isBareTimeout } from '../utils/error-stack';
 import { compilePattern } from '../analyzers/ownership';
 import { isExpired } from '../quarantine/quarantine-generator';
 
@@ -118,12 +119,15 @@ export class QualityGateEvaluator {
     quarantine?: QuarantineFile | null,
   ): QualityGateResult {
     const { rules: entries = [], excludeKnownFailures, ...flat } = config;
-    const known = excludeKnownFailures === true ? new Set((clusters ?? []).filter(c => c.known).flatMap(c => c.testIds)) : undefined;
-    const rules = this.evaluateRules(flat, results, comparison, coverage, clusters, quarantine, known);
+    // Bare timeouts in one file share a cluster id, whatever their cause, so a known entry must not exclude them.
+    const bareTimeouts = new Set(results.filter(r => r.error && isBareTimeout(r.error)).map(r => r.testId));
+    const gateClusters = clusters?.map(c => (c.known && c.testIds.some(id => bareTimeouts.has(id)) ? { ...c, known: undefined } : c));
+    const known = excludeKnownFailures === true ? new Set((gateClusters ?? []).filter(c => c.known).flatMap(c => c.testIds)) : undefined;
+    const rules = this.evaluateRules(flat, results, comparison, coverage, gateClusters, quarantine, known);
 
     for (const { id, scope, severity, ...rule } of entries) {
       const tests = scope ? results.filter(inScope(scope)) : results;
-      const [result] = this.evaluateRules(rule, tests, scope ? scopeComparison(comparison, tests) : comparison, coverage, clusters, quarantine, known);
+      const [result] = this.evaluateRules(rule, tests, scope ? scopeComparison(comparison, tests) : comparison, coverage, gateClusters, quarantine, known);
       if (!result) continue;
       const scopeText = scope && describeScope(scope);
       rules.push({

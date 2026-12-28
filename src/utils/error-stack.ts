@@ -1,4 +1,6 @@
+import type { TestError } from '@playwright/test/reporter';
 import { fileURLToPath } from 'url';
+import { stripAnsiCodes } from './sanitizers';
 
 export interface StackFrame {
   file: string;
@@ -36,4 +38,25 @@ export function parseError(error: string): { message: string; frames: StackFrame
     ? []
     : lines.slice(firstFrame).map(parseFrame).filter((f): f is StackFrame => f !== undefined);
   return { message: messageLines.join('\n').trim(), frames };
+}
+
+const BARE_TIMEOUT = /^(?:Test timeout of \d+ms exceeded(?: while .+)?\.|Tearing down ".+" exceeded the test timeout of \d+ms\.|".+" (?:hook|modifier) timeout of \d+ms exceeded\.|Fixture ".+" timeout of \d+ms exceeded during \w+\.|Worker teardown timeout of \d+ms exceeded(?: while .+)?\.)$/;
+const INTERRUPTED_ACTION = /Test timeout of \d+ms exceeded|^\s*Call log:/m;
+
+/** True for a timeout of the Playwright runner that does not name the action it interrupted. */
+export function isBareTimeout(error: string): boolean {
+  return BARE_TIMEOUT.test(parseError(error).message);
+}
+
+/** The first error of a failed attempt. A bare timeout also gets the error of the action it interrupted, which Playwright reports after it. */
+export function failureError(errors: TestError[]): { text: string; location?: TestError['location']; snippet?: string } {
+  const text = (e: TestError) => stripAnsiCodes(e.stack || e.message || 'Unknown error');
+  const [first, ...rest] = errors;
+  const action = isBareTimeout(text(first)) ? rest.find((e) => INTERRUPTED_ACTION.test(text(e)) && !isBareTimeout(text(e))) : undefined;
+  const { location, snippet } = action ?? first;
+  return {
+    text: action ? `${parseError(text(first)).message}\n${text(action)}` : text(first),
+    ...(location && { location }),
+    ...(snippet && { snippet: stripAnsiCodes(snippet) }),
+  };
 }

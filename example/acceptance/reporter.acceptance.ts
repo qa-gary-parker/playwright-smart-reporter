@@ -393,6 +393,26 @@ describe('known failures', () => {
 });
 
 describe('failure clustering', () => {
+  it('names the locator that a test timeout interrupted, and the gate counts known timeouts that name none', () => {
+    const out = path.join(tmp, 'test-timeouts');
+    const run = () => runSuite(out, { exportJson: true, qualityGates: { maxFailures: 0, excludeKnownFailures: true } }, ['--retries=0'], 'test', { ACCEPTANCE_MATCH: 'timeout.fixtures.ts' })
+      .output.split('\n').filter((l) => /^ {2}[✓✗○] /.test(l));
+    const read = () => JSON.parse(fs.readFileSync(path.join(out, 'smart-report-data.json'), 'utf8'));
+
+    expect(run()).toEqual(['  ✗ Max failures         4 ≤ 0']);
+    const { failureClusters: clusters, tests } = read();
+    expect(clusters.map((c: { errorType: string; category: string }) => [c.errorType, c.category])).toEqual([
+      ["Test timeout of <n>ms exceeded. on locator('#pay') at timeout.fixtures.ts:7", 'locator'],
+      ["Test timeout of <n>ms exceeded. on locator('#refund') at timeout.fixtures.ts:12", 'locator'],
+      ['Test timeout of <n>ms exceeded. at timeout.fixtures.ts', 'timeout'],
+      ['Test timeout of <n>ms exceeded while running <str> hook. at timeout.fixtures.ts:21', 'timeout'],
+    ]);
+    expect(tests[0].error).toMatch(/^Test timeout of 3000ms exceeded\.\nError: locator\.click: Test timeout of 3000ms exceeded\.\nCall log:\n {2}- waiting for locator\('#pay'\)/);
+
+    fs.writeFileSync(path.join(out, '.smart-known-failures.json'), JSON.stringify({ entries: clusters.map((c: { id: string }) => ({ clusterId: c.id })) }));
+    expect(run()).toEqual(['  ✗ Max failures         2 (2 known excluded) ≤ 0']);
+  }, 120_000);
+
   it('splits timeouts by locator, merges failures that differ only in numbers, and keeps ids across runs', () => {
     const clusters = (out: string) => {
       runSuite(out, {}, ['--retries=0'], 'test', { ACCEPTANCE_MATCH: 'cluster.fixtures.ts' });

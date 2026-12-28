@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+A quality gate that passed on 4.2.0 can now fail. With `excludeKnownFailures`, known timeouts that name no action count. With `noNewClusters`, a test timeout that interrupts an action has a new cluster id, so it counts as new in the first run after the upgrade.
+
+### Fixed
+- **Known timeouts count in the quality gates.** With `excludeKnownFailures`, one known `Test timeout of 30000ms exceeded.` entry left every later timeout in the same file out of the gates. The gates now always count a test, hook or fixture timeout that names no action. The report still labels it Known.
+- **A test timeout names the action it interrupted.** When the test timeout ended a `click()` or an `expect()`, the report showed only `Test timeout of 30000ms exceeded.` The error now includes the action, its locator and its call log, so these failures cluster by locator. Add their new cluster ids to `.smart-known-failures.json` if you track them there.
+
 ## [4.2.0] - 2026-12-28
 
 ### Added
