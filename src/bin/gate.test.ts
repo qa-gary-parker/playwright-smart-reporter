@@ -388,6 +388,27 @@ describe('playwright-smart-reporter failures (src/bin/cli.ts)', () => {
   });
 });
 
+describe('playwright-smart-reporter gitlab (src/bin/cli.ts)', () => {
+  function gitlab(args: string[]) {
+    const res = spawnSync(process.execPath, [bundle('cli'), 'gitlab', ...args], { cwd: dir, encoding: 'utf-8', env: { ...process.env, CI_MERGE_REQUEST_IID: '' } });
+    return { status: res.status, lines: res.stdout.trim().split('\n') };
+  }
+
+  it('passes --data and --report-url to the command and exits 0 outside a merge request pipeline', () => {
+    const { status, lines } = gitlab(['--data', 'scanned-data.json', '--report-url', 'https://example.test/report']);
+    expect(lines.filter((l) => l.includes('https://example.test/report'))).toHaveLength(1);
+    expect(lines.at(-1)).toBe('Merge request comment skipped: not a merge request pipeline (CI_MERGE_REQUEST_IID is not set).');
+    expect(status).toBe(0);
+  });
+
+  it('exits 1 when it cannot read the data file', () => {
+    const { status, lines } = gitlab(['--data', 'missing.json']);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^Error: Cannot read Smart Reporter data at .*missing\.json: ENOENT/);
+    expect(status).toBe(1);
+  });
+});
+
 describe('other commands reject bad input with a message', () => {
   it('digest exits 1 on a format it cannot write', () => {
     const res = spawnSync(process.execPath, [bundle('cli'), 'digest', '--format', 'html'], { cwd: dir, encoding: 'utf-8' });

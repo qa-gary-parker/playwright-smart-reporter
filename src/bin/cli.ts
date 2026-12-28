@@ -255,7 +255,8 @@ Usage: playwright-smart-reporter gitlab [options]
 
 Publish a JSON export to GitLab CI: create or update one comment on the merge request.
 Needs GITLAB_TOKEN, a project access token with the api scope; CI_JOB_TOKEN cannot
-create comments. Without a merge request or a token, in a fork, and on an API error,
+create comments. On GitLab.com, project access tokens need the Premium or Ultimate tier.
+Without a merge request or a token, in a fork, and on an API error,
 the command prints the summary to the job log and the exit code stays 0.
 
 Options:

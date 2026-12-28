@@ -38,6 +38,8 @@ async function upsertNote(api: string, notes: string, token: string, body: strin
       headers: { 'PRIVATE-TOKEN': token, ...(payload === undefined ? {} : { 'Content-Type': 'application/json' }) },
       body: payload === undefined ? undefined : JSON.stringify(payload),
       signal: AbortSignal.timeout(TIMEOUT_MS),
+      // A followed redirect turns the POST into a GET and sends the token to the new host.
+      redirect: 'error',
     });
     if (!res.ok) throw new HttpError(res.status);
     return res;
@@ -45,8 +47,11 @@ async function upsertNote(api: string, notes: string, token: string, body: strin
 
   const marked: Note[] = [];
   for (let page = '1'; page; ) {
-    const res = await request(`${notes}?per_page=100&page=${page}`);
-    marked.push(...(await res.json() as Note[]).filter((n) => n.body?.startsWith(COMMENT_MARKER)));
+    // Oldest first, so duplicates always resolve to the same note.
+    const res = await request(`${notes}?sort=asc&per_page=100&page=${page}`);
+    const list: unknown = await res.json();
+    if (!Array.isArray(list)) throw new Error('GitLab returned a notes response that is not a list');
+    marked.push(...(list as Note[]).filter((n) => n.body?.startsWith(COMMENT_MARKER)));
     page = res.headers.get('x-next-page') ?? '';
   }
   // Only the note of the token's own user: another user can post a note with the marker.
@@ -59,6 +64,14 @@ async function upsertNote(api: string, notes: string, token: string, body: strin
   const payload = { body: `${COMMENT_MARKER}\n${body}` };
   await (existing ? request(`${notes}/${existing.id}`, 'PUT', payload) : request(notes, 'POST', payload));
   return existing ? 'updated' : 'created';
+}
+
+// fetch reports every network error as "fetch failed"; the reason is in the cause.
+function describeError(err: unknown): string {
+  if (!(err instanceof Error)) return String(err);
+  const { cause } = err as { cause?: { message?: string; code?: string } };
+  const detail = cause?.message || cause?.code;
+  return detail ? `${err.message}: ${detail}` : err.message;
 }
 
 /**
@@ -107,6 +120,8 @@ export async function runGitlabCommand(opts: GitlabCommandOptions, deps: GitlabC
     const status = err instanceof HttpError ? err.status : undefined;
     if (status === 401) return fallback('Warning: Merge request comment skipped: GitLab rejected GITLAB_TOKEN (HTTP 401). Check that the token is valid and not expired.');
     if (status === 403) return fallback(`Warning: Merge request comment skipped: GITLAB_TOKEN cannot write notes on this merge request (HTTP 403). ${TOKEN_HELP}`);
-    return fallback(`Warning: Merge request comment failed: ${(err instanceof Error ? err.message : String(err)).split('\n')[0]}`);
+    if (status === 404) return fallback(`Warning: Merge request comment skipped: GitLab did not find the merge request (HTTP 404). GitLab also returns 404 when GITLAB_TOKEN has no access to the project. ${TOKEN_HELP}`);
+    // Redaction comes first: a quoted secret cut at the line break has no rule that matches it.
+    return fallback(`Warning: Merge request comment failed: ${redact(describeError(err)).split('\n')[0]}`);
   }
 }

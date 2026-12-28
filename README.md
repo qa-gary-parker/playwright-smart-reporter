@@ -1765,7 +1765,7 @@ npx playwright-smart-reporter github --data smart-report-data.json --issues
 
 ### GitLab Merge Requests
 
-The `gitlab` command writes the same summary as one comment on the merge request. Each pipeline updates that comment.
+The `gitlab` command writes the same summary as one comment on the merge request. Each merge request pipeline updates that comment.
 
 Turn on the JSON export, then run the command after your tests:
 
@@ -1785,18 +1785,20 @@ test:
 
 Token setup:
 
-1. Create a project access token with the `api` scope and the Developer role (**Settings > Access tokens**). `CI_JOB_TOKEN` can read merge request comments and cannot create them.
-2. Add it as the CI/CD variable `GITLAB_TOKEN` (**Settings > CI/CD > Variables**). Mask it. Do not protect it, or pipelines on unprotected branches do not get it.
+1. Create a project access token with the `api` scope and the Reporter role (**Settings > Access tokens**). `CI_JOB_TOKEN` can read merge request comments and cannot create them. On GitLab.com, project access tokens need the Premium or Ultimate tier. The command is not tested with a personal access token.
+2. Add it as the CI/CD variable `GITLAB_TOKEN` (**Settings > CI/CD > Variables**). Mask it. Do not protect it, or pipelines on unprotected branches do not get it. Each pipeline in the project, on each branch, can then read the token.
 
 | Option | Default | Description |
 |---|---|---|
-| `--data` | `smart-report-data.json` | Path to the JSON export |
+| `--data` | `smart-report-data.json` | Path to the JSON export, resolved from the working directory. When the reporter writes under `testDir` (the `rootDir` default), point it there, e.g. `tests/smart-report-data.json`, or set `relativeToCwd: true` |
 | `--report-url` | pipeline page | Link to the uploaded report |
 
 - The comment is written only in merge request pipelines, which set `CI_MERGE_REQUEST_IID`. Other pipelines print the summary to the job log.
+- The `rules:` in the example run the job only in merge request pipelines. Add your own rules if the tests must also run in branch pipelines.
+- Run the command one time for each pipeline. With `parallel:` or shards, each job writes to the same comment and the comment shows the totals of the last job only. Merge the reports with `npx playwright merge-reports` first, then run the command on the export of the merged run.
 - A merge request pipeline that runs in a fork has no access to the token. The command prints the summary to the job log.
 - Without `GITLAB_TOKEN`, and on an HTTP 401, an HTTP 403 or another API error, the command prints the summary and a warning to the job log. The exit code stays 0.
-- Only a data file that it cannot read makes the command exit with 1.
+- Only a data file that it cannot read makes the command exit with 1. GitLab ignores the exit code of `after_script`, so the job stays green and the job log has an `Error:` line.
 - The command updates only a comment that the token's own user wrote.
 - Each request to GitLab stops after 15 seconds.
 - There are no annotations and no issues for GitLab.
