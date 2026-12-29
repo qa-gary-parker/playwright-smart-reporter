@@ -548,6 +548,16 @@ describe('onEnd hook', () => {
     return (await reporter.onEnd({ status: 'failed', duration: 5 } as FullResult))?.status;
   }
 
+  it('gets no full PDF when the report could not be written over the one from an earlier run', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    fs.mkdirSync(path.join(dir, 'smart-report.html'));
+    let files: string[] | undefined;
+    await run({ exportPdf: true, exportPdfFull: true, onEnd: (_data, info) => { files = info.files; } });
+    expect(files).toEqual([]);
+    expect(fs.existsSync(path.join(dir, 'smart-report.pdf'))).toBe(false);
+    expect(warn.mock.calls).toContainEqual(['⚠️  The HTML report was not written, so there is no full PDF']);
+  });
+
   it('gets the data from before onData, the files written and the gate result', async () => {
     let got: unknown;
     await run({

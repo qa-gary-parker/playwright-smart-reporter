@@ -666,6 +666,39 @@ describe('failed attempts', () => {
   });
 });
 
+describe('onData hook', () => {
+  it('waits for a hook that nothing else keeps Node alive for, and the breached gate still fails the run', () => {
+    const out = path.join(tmp, 'on-data-unref');
+    const run = runSuite(out, { qualityGates: { minPassRate: 101 } }, ['--grep', 'passes$'], 'test', { ACCEPTANCE_ON_DATA_UNREF: '1' });
+
+    expect(run.status).toBe(1);
+    expect(reportData(fs.readFileSync(path.join(out, 'smart-report.html'), 'utf8')).tests.map((t) => t.title)).toEqual(['edited']);
+  });
+});
+
+describe('playwright test --list', () => {
+  it('lists the tests and leaves the report, the live file and the history of the last run as they were', () => {
+    const out = path.join(tmp, 'list');
+    const options = { live: { enabled: true, outputFile: path.join(out, 'live.jsonl') }, qualityGates: { minPassRate: 101 } };
+    const files = ['smart-report.html', 'test-history.json', 'live.jsonl'];
+    const read = () => files.map((f) => fs.readFileSync(path.join(out, f), 'utf8'));
+    runSuite(out, options, ['--grep', 'passes$']);
+    const before = read();
+
+    const marker = path.join(out, 'on-end.json');
+    const list = runSuite(out, options, ['--list', '--grep', 'passes$'], 'test', { ACCEPTANCE_ON_END: marker });
+
+    expect(list.status).toBe(0);
+    expect(read()).toEqual(before);
+    expect(fs.existsSync(marker)).toBe(false);
+  });
+
+  it('prints the list when it is the only reporter', () => {
+    const run = runSuite(path.join(tmp, 'list-only'), {}, ['--list', '--grep', 'passes$', `--reporter=${path.join(ROOT, 'dist/smart-reporter.js')}`]);
+    expect(run.output).toContain('Total: 1 test in 1 file');
+  });
+});
+
 describe('onEnd hook', () => {
   const marker = (out: string) => JSON.parse(fs.readFileSync(path.join(out, 'on-end.json'), 'utf8'));
 

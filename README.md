@@ -1395,7 +1395,7 @@ reporter: [
 - Do not call `process.exit()` in the function. The process would end before the notifications and before a failed quality gate sets the exit code.
 - The reporter waits for the function with no time limit. A function that never finishes holds the run.
 - With `merge-reports`, the hook runs one time, in the merge process.
-- The hook also runs for `playwright test --list`, as the report does. Every test is then skipped.
+- `playwright test --list` does not run the hook, and writes no report and no history.
 
 ### Redacting Report Files
 

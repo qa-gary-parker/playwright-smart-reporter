@@ -25,6 +25,12 @@ const onEnd = async (data: { tests: { title: string }[] }, info: { reportPath?: 
   if (process.env.ACCEPTANCE_ON_END_THROW) throw new Error('hook broke');
 };
 
+// ACCEPTANCE_ON_DATA_UNREF: onData waits on a timer that does not keep Node alive, then edits the first title.
+const onData = async (data: { tests: { title: string }[] }) => {
+  await new Promise((resolve) => setTimeout(resolve, 200).unref());
+  data.tests[0].title = 'edited';
+};
+
 export default defineConfig({
   ...(projects ? { projects } : {}),
   testDir: __dirname,
@@ -43,6 +49,7 @@ export default defineConfig({
       historyFile,
       ...options,
       ...(process.env.ACCEPTANCE_ON_END ? { onEnd } : {}),
+      ...(process.env.ACCEPTANCE_ON_DATA_UNREF ? { onData } : {}),
     }],
     // Playwright's own counts, the oracle the reporter's numbers are checked against.
     ['json', { outputFile: path.join(out, 'pw.json') }],

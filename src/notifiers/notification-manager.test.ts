@@ -273,7 +273,7 @@ describe('NotificationManager', () => {
 
       expect(fetchMock.mock.calls).toEqual([[
         'https://hooks.example.test/webhook',
-        { method: 'POST', headers: { 'Content-Type': 'application/vnd.ci+json', 'X-Key': 'v' }, body: '{"n":"1"}' },
+        { method: 'POST', headers: { 'Content-Type': 'application/vnd.ci+json', 'X-Key': 'v' }, body: '{"n":"1"}', signal: expect.any(AbortSignal) },
       ]]);
     });
 
@@ -600,6 +600,41 @@ describe('NotificationManager', () => {
 
       expect(urls()).toEqual(['https://hooks.slack.com/test', 'https://teams.webhook/test']);
       expect(error.mock.calls).toEqual([['Failed to send Slack message:', offline]]);
+    });
+
+    it('gives up on a server that does not answer, on every channel', async () => {
+      const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const timeout = AbortSignal.timeout.bind(AbortSignal);
+      vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => timeout(ms / 1000));
+      fetchMock.mockImplementation((_url, init) => new Promise((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () => reject(init.signal!.reason));
+      }));
+      const slack = new SlackNotifier('https://hooks.slack.com/test');
+      const teams = new TeamsNotifier('https://teams.webhook/test');
+
+      await new NotificationManager([
+        { channel: 'slack', config: { webhookUrl: 'https://hooks.slack.com/test' } },
+        { channel: 'teams', config: { webhookUrl: 'https://teams.webhook/test' } },
+        { channel: 'pagerduty', config: { routingKey: 'key' } },
+        { channel: 'email', config: { sendgridApiKey: 'SG.key', from: 'a@example.com', to: 'b@example.com' } },
+        { channel: 'webhook', config: { url: 'https://hooks.example.test/webhook' } },
+      ]).notify([failing()], NOW);
+      await slack.notify([failing()]);
+      await slack.sendRichNotification({ title: 't', summary: 's', fields: [] });
+      await teams.notify([failing()]);
+      await teams.sendRichNotification({ title: 't', summary: 's', facts: [] });
+
+      expect(errors.mock.calls.map(([message, err]) => [message, (err as Error).name])).toEqual([
+        'Failed to send Slack message:',
+        'Failed to send Teams message:',
+        'Failed to send PagerDuty alert:',
+        'Failed to send email notification:',
+        'Failed to send custom webhook notification:',
+        'Failed to send Slack notification:',
+        'Failed to send Slack notification:',
+        'Failed to send Teams notification:',
+        'Failed to send Teams notification:',
+      ].map((message) => [message, 'TimeoutError']));
     });
   });
 });

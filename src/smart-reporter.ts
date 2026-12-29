@@ -132,6 +132,8 @@ class SmartReporter implements Reporter {
 
   // State
   private options: SmartReporterOptions;
+  // `playwright test --list` calls onBegin and onEnd too, but runs no test
+  private listOnly = process.argv.includes('--list');
   private results: TestResultData[] = [];
   private resultsMap: Map<string, TestResultData> = new Map(); // Track final result per test
   private outputDir: string = '';
@@ -195,6 +197,11 @@ class SmartReporter implements Reporter {
     }
   }
 
+  // False for --list, so Playwright adds the reporter that prints the list
+  printsToStdio(): boolean {
+    return !this.listOnly;
+  }
+
   /**
    * Called when the test run begins
    * Initializes collectors, analyzers, and loads test history
@@ -202,6 +209,7 @@ class SmartReporter implements Reporter {
    * @param _suite - Root test suite (unused)
    */
   onBegin(config: FullConfig, suite: Suite): void {
+    if (this.listOnly) return;
     this.startTime = Date.now();
     this.begunAt = this.startTime;
     // Issue #20: Support path resolution relative to current working directory
@@ -596,6 +604,7 @@ class SmartReporter implements Reporter {
    * @param result - Full test run result
    */
   async onEnd(result: FullResult): Promise<{ status?: FullResult['status'] } | undefined> {
+    if (this.listOnly) return undefined;
     // Tests that never started (a failed setup project, --max-failures, Ctrl-C) get no onTestEnd, and the
     // global timeout skips it for the test it cuts off. Playwright reports them as skipped, so add them.
     for (const test of this.allTests) {
@@ -970,7 +979,9 @@ class SmartReporter implements Reporter {
 
     if (this.options.exportPdf) {
       try {
-        if (this.options.exportPdfFull) {
+        if (this.options.exportPdfFull && !reportWritten) {
+          console.warn('⚠️  The HTML report was not written, so there is no full PDF');
+        } else if (this.options.exportPdfFull) {
           // Legacy: full HTML-to-PDF dump via playwright-core
           const pdfPath = await exportPdfReport(outputPath, this.options, exportDir);
           if (pdfPath) {
@@ -1096,6 +1107,8 @@ class SmartReporter implements Reporter {
   // The hook gets a copy: report tests share nested objects with this.results, which history and the other exports read
   private async applyOnData(data: ReportData): Promise<ReportData> {
     if (!this.options.onData) return data;
+    // As for onEnd below: Node must not exit with status 0 while the hook waits
+    const keepAlive = setInterval(() => {}, 60_000);
     try {
       const copy = structuredClone(data);
       const edited = (await this.options.onData(copy)) ?? copy;
@@ -1104,6 +1117,8 @@ class SmartReporter implements Reporter {
     } catch (err) {
       console.warn('⚠️  onData failed, so the report has the original data:', err);
       return data;
+    } finally {
+      clearInterval(keepAlive);
     }
   }
 

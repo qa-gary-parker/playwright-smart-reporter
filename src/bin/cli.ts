@@ -72,7 +72,7 @@ Options:
     return;
   }
 
-  const { QualityGateEvaluator, formatGateReport, validateQualityGates } = await import('../gates');
+  const { QualityGateEvaluator, formatGateReport, hasActiveRule, validateQualityGates } = await import('../gates');
 
   const config = JSON.parse(fs.readFileSync(configPath, 'utf-8'));
   const data = JSON.parse(fs.readFileSync(dataPath, 'utf-8'));
@@ -86,6 +86,11 @@ Options:
     validateQualityGates(config);
   } catch (err) {
     console.error(`Error: ${(err as Error).message}`);
+    process.exitCode = 1;
+    return;
+  }
+  if (!hasActiveRule(config)) {
+    console.error(`Error: No quality gate rules configured. Turn on at least one rule in ${configPath}.`);
     process.exitCode = 1;
     return;
   }
