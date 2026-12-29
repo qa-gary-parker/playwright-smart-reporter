@@ -89,9 +89,11 @@ function Heatmap() {
     <div class="heatmap" role="table" aria-label="Outcome of each unstable test in each recorded run, oldest first">
       {tests.map(({ t, cells }) => (
         <div class="heatmap__row" role="row">
-          <a role="rowheader" class="heatmap__label" href={formatRoute({ view: 'queue', queue: 'all', q: '', test: t.testId })} title={location(t)}>
-            {titlePath(t, multiProject.value).join(' › ')}
-          </a>
+          <span role="rowheader">
+            <a class="heatmap__label" href={formatRoute({ view: 'queue', queue: 'all', q: '', test: t.testId })} title={location(t)}>
+              {titlePath(t, multiProject.value).join(' › ')}
+            </a>
+          </span>
           <span class="heatmap__cells" style={{ gridTemplateColumns: `repeat(${width}, 10px)` }}>
             {cells.map((c, i) => (
               <span role="cell" class={`heatmap__cell seg-${c}`} title={`${formatDate(t.history[i].timestamp, true)} · ${CELL[c]}`} aria-label={CELL[c]} />

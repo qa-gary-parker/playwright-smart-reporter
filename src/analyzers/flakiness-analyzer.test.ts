@@ -185,32 +185,4 @@ describe('FlakinessAnalyzer', () => {
       expect(test.flakinessIndicator).toBe('⚪ Skipped');
     });
   });
-
-  describe('getStatus', () => {
-    it('returns new for undefined score', () => {
-      expect(analyzer.getStatus(undefined)).toBe('new');
-    });
-
-    it('returns stable for scores under 0.1', () => {
-      expect(analyzer.getStatus(0)).toBe('stable');
-      expect(analyzer.getStatus(0.05)).toBe('stable');
-      expect(analyzer.getStatus(0.09)).toBe('stable');
-    });
-
-    it('returns unstable for scores 0.1-0.3', () => {
-      expect(analyzer.getStatus(0.1)).toBe('unstable');
-      expect(analyzer.getStatus(0.2)).toBe('unstable');
-      expect(analyzer.getStatus(0.29)).toBe('unstable');
-    });
-
-    it('returns flaky for scores 0.3 up to (but not including) 1', () => {
-      expect(analyzer.getStatus(0.3)).toBe('flaky');
-      expect(analyzer.getStatus(0.5)).toBe('flaky');
-      expect(analyzer.getStatus(0.99)).toBe('flaky');
-    });
-
-    it('returns failing when every run failed (score of 1)', () => {
-      expect(analyzer.getStatus(1.0)).toBe('failing');
-    });
-  });
 });

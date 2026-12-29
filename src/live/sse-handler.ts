@@ -141,10 +141,7 @@ export function buildSseHandler(jsonlPath: string): SseHandler {
   pollInterval = setInterval(() => {
     if (clients.size === 0) return;
     if (!fs.existsSync(jsonlPath)) return;
-    if (!watcher) {
-      lastOffset = 0;
-      startFileWatcher();
-    }
+    startFileWatcher();
     broadcastNewLines();
   }, 500);
 

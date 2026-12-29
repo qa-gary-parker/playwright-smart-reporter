@@ -249,7 +249,7 @@ export function Insights() {
         <Panel title="New tests">
           <TestLines tests={tests.filter((t) => t.signals.includes('new')).slice(0, 8)} value={(t) => formatDuration(t.duration)} />
         </Panel>
-        <Panel title="Quarantine" meta={d.quarantine ? `threshold ${d.quarantine.threshold ?? ''}` : undefined}>
+        <Panel title="Quarantine" meta={d.quarantine?.threshold === undefined ? undefined : `threshold ${d.quarantine.threshold}`}>
           {d.quarantine ? (
             d.quarantine.entries.length ? (
               <ul class="lines">

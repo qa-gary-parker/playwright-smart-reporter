@@ -102,16 +102,4 @@ export class FlakinessAnalyzer {
     if (instability >= this.stableThreshold) return 'unstable';
     return latest.passed ? 'stable' : 'failing';
   }
-
-  /**
-   * Get flakiness status for filtering.
-   * A score of 1 means every historical run failed — consistently failing, not flaky.
-   */
-  getStatus(score?: number): 'stable' | 'unstable' | 'flaky' | 'failing' | 'new' {
-    if (score === undefined) return 'new';
-    if (score >= 1) return 'failing';
-    if (score < this.stableThreshold) return 'stable';
-    if (score < this.unstableThreshold) return 'unstable';
-    return 'flaky';
-  }
 }

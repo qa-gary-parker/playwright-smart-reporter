@@ -450,6 +450,35 @@ test('the gallery shows one tile for a snapshot, with its diff image', async ({ 
   await expect(page.locator(`img[src="${PNG.actual}"], img[src="${PNG.expected}"]`)).toHaveCount(0);
 });
 
+test('the specimen has a snapshot, so the gallery and axe screens cover one', async ({ page }) => {
+  await page.goto(url('screen=gallery&mode=light'));
+  await expect(page.getByRole('button', { name: /^Open snapshot order-total\.png for pays with a saved card/ })).toBeVisible();
+});
+
+test('each reliability row header holds the link to its test', async ({ page }) => {
+  await page.goto(url('screen=history&tab=heatmap&mode=light'));
+  const header = page.getByRole('table', { name: /^Outcome of each unstable test/ }).getByRole('rowheader').filter({ hasText: 'pays with a saved card' });
+  await header.getByRole('link').click();
+  await expect(page).toHaveURL(/#\/q\/all.*synthetic/);
+});
+
+test('the quarantine panel shows a threshold only when the report has one', async ({ page }) => {
+  await page.addInitScript(() => {
+    let value: unknown;
+    Object.defineProperty(window, '__SMART_DATA__', {
+      configurable: true,
+      get: () => value,
+      set: (d: { quarantine?: object }) => {
+        d.quarantine = { entries: [] };
+        value = d;
+      },
+    });
+  });
+  await page.goto(url('screen=insights&mode=light'));
+  const head = page.getByRole('heading', { name: 'Quarantine', exact: true }).locator('..');
+  await expect(head).toHaveText('Quarantine');
+});
+
 const withAttemptDiff = (page: import('@playwright/test').Page, attemptDiff: object) =>
   page.addInitScript((diff) => {
     let value: unknown;

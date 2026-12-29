@@ -52,7 +52,7 @@ const ctx = {
   playwrightVersion: '1.57.0',
   runId: 'gh-123',
   projectName: 'shop',
-  ciInfo: { provider: 'github', branch: 'feat/cart', commit: 'abc12345', buildId: '987' },
+  ciInfo: { provider: 'github', branch: 'feat/cart', commit: 'abc12345', sha: 'abc1234500112233445566778899aabbccddeeff', buildId: '987' },
 };
 
 describe('buildCtrfReport', () => {
@@ -95,7 +95,7 @@ describe('buildCtrfReport', () => {
             message: 'Error: known', trace: 'Error: known',
           },
         ],
-        environment: { reportName: 'shop', branchName: 'feat/cart', commit: 'abc12345', buildId: '987' },
+        environment: { reportName: 'shop', branchName: 'feat/cart', commit: 'abc1234500112233445566778899aabbccddeeff', buildId: '987' },
       },
     });
   });

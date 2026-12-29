@@ -277,6 +277,21 @@ describe('HealthDigest', () => {
       expect(result.recoveredTests).toEqual([{ testId: 'test-recovered', stableForRuns: 4 }]);
     });
 
+    it('does not call a test recovered when it failed every run before, or ran too few times to be flaky', () => {
+      const passes = [6, 5, 4].map(d => createEntry({ passed: true, timestamp: timestamp(d) }));
+      const before = (results: boolean[]) => results.map((passed, i) => createEntry({ passed, timestamp: timestamp(14 - i) }));
+      const history: TestHistory = {
+        runs: [],
+        tests: {
+          'test-was-broken': [...before([false, false, false, false, false]), ...passes],
+          'test-two-runs': [...before([false, true]), ...passes],
+        },
+        summaries: [createSummary({ runId: 'r1', timestamp: timestamp(6) })],
+      };
+
+      expect(digest.analyze(history, createOptions()).recoveredTests).toEqual([]);
+    });
+
     it('detects performance regression (>20% slower)', () => {
       const history: TestHistory = {
         runs: [],
@@ -509,6 +524,21 @@ describe('HealthDigest', () => {
       expect(result.newFlakyTests).toEqual([]);
     });
 
+
+    it('does not report a performance change from fewer than 3 passing runs on either side', () => {
+      const entries = (days: number[], duration: number) => days.map(d => createEntry({ duration, timestamp: timestamp(d) }));
+      const history: TestHistory = {
+        runs: [],
+        tests: {
+          'test-new': [...entries([12, 10], 1000), ...entries([6, 4, 2], 1500)],
+          'test-one-run': [...entries([14, 12, 10], 1000), ...entries([4, 2], 1500)],
+        },
+        summaries: [createSummary({ runId: 'r1', timestamp: timestamp(6) })],
+      };
+
+      expect(digest.analyze(history, createOptions()).performanceTrends).toEqual([]);
+    });
+
     it('does not report performance change under 20% threshold', () => {
       const history: TestHistory = {
         runs: [],
@@ -516,7 +546,9 @@ describe('HealthDigest', () => {
           'test-ok': [
             createEntry({ passed: true, duration: 1000, timestamp: timestamp(14) }),
             createEntry({ passed: true, duration: 1000, timestamp: timestamp(12) }),
+            createEntry({ passed: true, duration: 1000, timestamp: timestamp(10) }),
             // In period: only 10% slower
+            createEntry({ passed: true, duration: 1100, timestamp: timestamp(6) }),
             createEntry({ passed: true, duration: 1100, timestamp: timestamp(5) }),
             createEntry({ passed: true, duration: 1100, timestamp: timestamp(3) }),
           ],

@@ -20,9 +20,8 @@ const PERIOD_MS: Record<string, number> = {
   monthly: 30 * 24 * 60 * 60 * 1000,
 };
 
-const FLAKY_THRESHOLD = 0.3;
 const PERFORMANCE_THRESHOLD = 20;
-const MIN_STABLE_RUNS = 3;
+const MIN_RUNS = 3;
 
 export class HealthDigest {
   private flakiness = new FlakinessAnalyzer();
@@ -247,10 +246,7 @@ export class HealthDigest {
         e => !e.skipped && new Date(e.timestamp).getTime() < periodStart,
       );
 
-      if (beforePeriod.length === 0) continue;
-
-      const previousScore = beforePeriod.filter(e => !e.passed).length / beforePeriod.length;
-      if (previousScore < FLAKY_THRESHOLD) continue; // Was not flaky before
+      if (beforePeriod.length === 0 || this.flakiness.classify(beforePeriod).status !== 'flaky') continue;
 
       // Count consecutive passing runs at the end of the period entries
       const inPeriod = entries
@@ -263,7 +259,7 @@ export class HealthDigest {
       const allPassed = inPeriod.every(e => e.passed);
       if (!allPassed) continue;
 
-      if (inPeriod.length >= MIN_STABLE_RUNS) {
+      if (inPeriod.length >= MIN_RUNS) {
         result.push({ testId, stableForRuns: inPeriod.length });
       }
     }
@@ -283,7 +279,7 @@ export class HealthDigest {
       const inPeriod = passed.filter(e => new Date(e.timestamp).getTime() >= periodStart).map(e => e.duration);
       const beforePeriod = passed.filter(e => new Date(e.timestamp).getTime() < periodStart).map(e => e.duration);
 
-      if (inPeriod.length === 0 || beforePeriod.length === 0) continue;
+      if (inPeriod.length < MIN_RUNS || beforePeriod.length < MIN_RUNS) continue;
 
       const medianBefore = median(beforePeriod);
       const medianInPeriod = median(inPeriod);

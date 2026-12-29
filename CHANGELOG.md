@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- **The live page shows each event once without a file watcher.** When the system could not watch the events file, the server sent every earlier event again at each poll.
+- **The health digest needs enough runs.** A test is recovered only if it was flaky before, by the same rule as the report. A test that failed every run is not. A performance change needs 3 passing runs before the period and 3 in it.
+- **Azure DevOps pull requests show the source branch.** The report showed `refs/pull/<id>/merge`.
+- **The CTRF export has the full commit hash.** `environment.commit` had only the first 8 characters.
+- **Screen readers read the row headers in History › Reliability as links.** The row header role had replaced the link role.
+- **The Quarantine panel leaves out an empty threshold.** It showed `threshold` with no number when the report had none.
 - **Slack messages show `<`, `>` and `&` in test titles.** Slack read these characters as markup, so a title could hide text or mention a channel. The reporter now escapes the values it adds to a message. Markup in your own `template` still works.
 - **The first-failure alert arrives before the run ends.** With `live.notifyOnFirstFailure`, the process could end before the alert was sent. The reporter now waits for it. It also sends the alert when the run stops before a failed test is retried, such as at the global timeout.
 - **A closed page or browser is in the `infrastructure` category.** Failures with `Target closed`, `Page closed`, `Browser closed` or `Frame was detached` were in `other` or `navigation`. An app message such as `Your session page has been closed` is now in `other`.

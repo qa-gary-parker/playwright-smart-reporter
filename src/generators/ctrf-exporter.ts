@@ -133,7 +133,7 @@ export function buildCtrfReport(results: TestResultData[], ctx: CtrfContext): Ct
   const environment: NonNullable<CtrfReport['results']['environment']> = {};
   if (ctx.projectName) environment.reportName = ctx.projectName;
   if (ctx.ciInfo?.branch) environment.branchName = ctx.ciInfo.branch;
-  if (ctx.ciInfo?.commit) environment.commit = ctx.ciInfo.commit;
+  if (ctx.ciInfo?.commit) environment.commit = ctx.ciInfo.sha ?? ctx.ciInfo.commit;
   if (ctx.ciInfo?.buildId) environment.buildId = ctx.ciInfo.buildId;
 
   const report: CtrfReport = {

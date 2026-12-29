@@ -64,7 +64,7 @@ export function detectCIInfo(): CIInfo | undefined {
     const sha = env.SYSTEM_PULLREQUEST_SOURCECOMMITID || env.BUILD_SOURCEVERSION;
     return {
       provider: 'azure',
-      branch: env.BUILD_SOURCEBRANCH?.replace('refs/heads/', ''),
+      branch: (env.SYSTEM_PULLREQUEST_SOURCEBRANCH || env.BUILD_SOURCEBRANCH)?.replace('refs/heads/', ''),
       commit: sha?.slice(0, 8),
       buildId: env.BUILD_BUILDID,
       sha,

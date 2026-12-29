@@ -74,6 +74,9 @@ export const SYNTHETIC_CLUSTER = {
   category: 'assertion' as const,
 };
 
+const orderTotal = (text: string, fill: string) =>
+  `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="#fff"/><text x="160" y="108" text-anchor="middle" font-family="sans-serif" font-size="24" fill="${fill}">${text}</text></svg>`)}`;
+
 export const SYNTHETIC: ReportTest = {
   testId: SYNTHETIC_ID,
   category: 'assertion',
@@ -115,7 +118,20 @@ export const SYNTHETIC: ReportTest = {
   averageDuration: 1990,
   performanceMetrics: { averageDuration: 1990, currentDuration: 6412, percentChange: 222, absoluteChange: 4422, threshold: 0.2, isRegression: true, isImprovement: false, severity: 'high' },
   signals: ['new-failure', 'regression', 'slow'],
-  attachments: { screenshots: [], videos: [], traces: ['./traces/saved-card-trace-0.zip'], custom: [] },
+  attachments: {
+    screenshots: [],
+    snapshots: [
+      {
+        name: 'order-total.png',
+        expected: orderTotal('Total 42.50', '#111'),
+        actual: orderTotal('Total 50.00', '#111'),
+        diff: orderTotal('Total 50.00', '#d00'),
+      },
+    ],
+    videos: [],
+    traces: ['./traces/saved-card-trace-0.zip'],
+    custom: [],
+  },
   networkLogs: {
     entries: NETWORK.map((n) => ({
       method: n.method,
