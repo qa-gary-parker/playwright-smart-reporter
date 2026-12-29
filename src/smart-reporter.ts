@@ -78,7 +78,7 @@ import { QualityGateEvaluator, formatGateReport, validateQualityGates } from './
 import { QuarantineGenerator, quarantineEvents, isExpired, describeQuarantineEntry } from './quarantine';
 import { KNOWN_FAILURES_FILE, describeKnownFailureEntry, markKnownFailures, readKnownFailures } from './analyzers/known-failures';
 import { generateExecutivePdf, type PdfThemeName } from './generators/executive-pdf';
-import { formatDuration, sanitizeFilename, detectCIInfo, isFailedTest, isFlakyTest } from './utils';
+import { formatDuration, sanitizeFilename, detectCIInfo, isFailedTest, isFlakyTest, escapeSlackText } from './utils';
 import { failureError } from './utils/error-stack';
 import { buildRunSummary, computeRunStats } from './utils/run-stats';
 import { readHistoryFile, readRunFiles, rebuildHistory, limitHistory } from './utils/history-merge';
@@ -143,7 +143,7 @@ class SmartReporter implements Reporter {
   private runnerErrors: string[] = [];
   private ciInfo?: CIInfo;
   private liveWriter: LiveWriter;
-  private liveFirstFailureSent: boolean = false;
+  private firstFailureSend?: Promise<unknown>;
   private ownership = new Map<string, OwnerInfo>();
   private testIds = new Map<string, string>(); // Playwright's test.id -> the id results and history are keyed on
   private allTests: TestCase[] = [];
@@ -579,23 +579,23 @@ class SmartReporter implements Reporter {
       outcome,
     });
 
-    // Live: notify on the first test that fails for good. An attempt Playwright will retry may still pass,
-    // and a test.fail() test that failed is not a failure.
-    if (this.options.live?.notifyOnFirstFailure && !this.liveFirstFailureSent && !mayRetry && isFailedTest(testData)) {
-      this.liveFirstFailureSent = true;
-      // As at the end of the run, notifications take precedence over the legacy webhooks
-      if (this.notificationManager) {
-        this.notificationManager.notifyFirstFailure(testData).catch(() => {});
-      } else {
-        const msg = firstFailureMessage(testData);
-        if (this.options.slackWebhook) {
-          this.slackNotifier.sendMessage(msg).catch(() => {});
-        }
-        if (this.options.teamsWebhook) {
-          this.teamsNotifier.sendMessage(msg).catch(() => {});
-        }
-      }
+    // An attempt Playwright will retry may still pass, and a test.fail() test that failed is not a failure.
+    if (!mayRetry && isFailedTest(testData)) this.sendFirstFailure(testData);
+  }
+
+  // Live: notify on the first test that fails for good
+  private sendFirstFailure(test: TestResultData): void {
+    if (!this.options.live?.notifyOnFirstFailure || this.firstFailureSend) return;
+    // As at the end of the run, notifications take precedence over the legacy webhooks
+    if (this.notificationManager) {
+      this.firstFailureSend = this.notificationManager.notifyFirstFailure(test);
+      return;
     }
+    const message = firstFailureMessage(test);
+    this.firstFailureSend = Promise.all([
+      this.slackNotifier.sendMessage(escapeSlackText(message)),
+      this.teamsNotifier.sendMessage(message),
+    ]).catch(() => {});
   }
 
   /**
@@ -621,6 +621,8 @@ class SmartReporter implements Reporter {
 
     // A run that stopped before a retry leaves attempts unsettled
     for (const r of this.results) this.settleAttemptEvidence(r);
+    const failedTest = this.results.find(isFailedTest);
+    if (failedTest) this.sendFirstFailure(failedTest);
 
     // merge-reports calls onBegin after every test ran
     const merged = this.results.some((r) => r.attempts?.some((a) => a.startTime !== undefined && a.startTime < this.begunAt));
@@ -1053,6 +1055,8 @@ class SmartReporter implements Reporter {
         clearInterval(keepAlive);
       }
     }
+
+    await this.firstFailureSend;
 
     // Send webhook notifications if enabled
     const { failed } = computeRunStats(this.results);

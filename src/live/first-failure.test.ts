@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import type { FullConfig, Suite, TestCase, TestResult } from '@playwright/test/reporter';
+import type { FullConfig, FullResult, Suite, TestCase, TestResult } from '@playwright/test/reporter';
 import SmartReporter from '../smart-reporter';
 import type { NotificationConfig, SmartReporterOptions } from '../types';
 
@@ -183,5 +183,40 @@ describe('live.notifyOnFirstFailure', () => {
 
     await attempt(reporter, broken, 'failed');
     expect(sent()).toEqual([['https://hooks.slack.com/payments', { text: CHECKOUT_FAILS }]]);
+  });
+
+  it('escapes the title in the message to the legacy slackWebhook', async () => {
+    const broken = fakeTest('shows <b> & </b>', { retries: 0 });
+    const reporter = start({ slackWebhook: SLACK }, [broken]);
+
+    await attempt(reporter, broken, 'failed');
+    expect(sent()).toEqual([[SLACK, { text: 'First failure detected: "shows &lt;b&gt; &amp; &lt;/b&gt;" in tests/checkout.spec.ts' }]]);
+  });
+
+  it('onEnd waits for the message to be sent', async () => {
+    let delivered = false;
+    fetchMock.mockImplementation(async (_url, init) => {
+      if (JSON.parse(init.body as string).text === CHECKOUT_FAILS) {
+        await new Promise(resolve => setTimeout(resolve, 500));
+        delivered = true;
+      }
+      return new Response('ok');
+    });
+    const broken = fakeTest('checkout fails', { retries: 0 });
+    const reporter = start({ notifications: [slack] }, [broken]);
+
+    await attempt(reporter, broken, 'failed');
+    await reporter.onEnd({ status: 'failed', duration: 5 } as FullResult);
+    expect(delivered).toBe(true);
+  });
+
+  it('sends the message at the end of a run that stopped before the retry', async () => {
+    const broken = fakeTest('checkout fails');
+    const reporter = start({ notifications: [slack] }, [broken]);
+
+    await attempt(reporter, broken, 'failed');
+    expect(sent()).toEqual([]);
+    await reporter.onEnd({ status: 'timedout', duration: 5 } as FullResult);
+    expect(sent()).toEqual([[SLACK, { text: CHECKOUT_FAILS }], [SLACK, { text: 'RUN SUMMARY total=1 failed=1' }]]);
   });
 });

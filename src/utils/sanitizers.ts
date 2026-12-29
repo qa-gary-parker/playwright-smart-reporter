@@ -16,6 +16,11 @@ export function escapeHtml(str: string): string {
     .replace(/'/g, '&#039;');
 }
 
+// Slack reads <!channel> and <url|text> as markup.
+export function escapeSlackText(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
 /**
  * Escape a string for safe embedding in a JavaScript string context (e.g., onclick handlers).
  * HTML entity escaping is NOT safe for JS string contexts; this function handles

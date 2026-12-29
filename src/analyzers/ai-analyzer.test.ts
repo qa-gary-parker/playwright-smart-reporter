@@ -522,6 +522,18 @@ describe('AIAnalyzer', () => {
       expect(body.messages[0].content).toBe(customPrompt);
     });
 
+    it('builds a prompt when aiPrompt is empty', async () => {
+      vi.spyOn(console, 'log').mockImplementation(() => {});
+      vi.stubEnv('ANTHROPIC_API_KEY', 'key');
+      mockFetch.mockResolvedValueOnce(mockAnthropicResponse('Suggestion'));
+
+      await new AIAnalyzer().analyzeFailed([createTestResult({ title: 'pays by card', status: 'failed', error: 'Error: declined', aiPrompt: '' })]);
+
+      const body = JSON.parse(mockFetch.mock.calls[0][1].body);
+      expect(body.messages[0].content).toContain('pays by card');
+      expect(body.messages[0].content).toContain('Error: declined');
+    });
+
     it('analyzes timedOut tests', async () => {
       vi.spyOn(console, 'log').mockImplementation(() => {});
       vi.stubEnv('ANTHROPIC_API_KEY', 'key');
@@ -701,6 +713,7 @@ Provide a brief, actionable suggestion to fix these failures.`);
       const analyzer = new AIAnalyzer();
       const results = [
         createTestResult({ testId: 'broken-1', flakinessScore: 1, flakinessStatus: 'failing', outcome: 'unexpected' }),
+        createTestResult({ testId: 'failed-twice', flakinessScore: 1, flakinessStatus: 'insufficient-history', flakinessRuns: 2, outcome: 'unexpected' }),
         createTestResult({ testId: 'flaky-1', flakinessScore: 0.5, flakinessStatus: 'flaky' }),
         // Broken for 5 runs, then fixed: a high failure rate, but not flaky
         createTestResult({ testId: 'fixed-1', flakinessScore: 0.45, flakinessStatus: 'stable' }),

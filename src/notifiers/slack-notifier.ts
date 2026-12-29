@@ -1,6 +1,7 @@
 import type { TestResultData } from '../types';
 import { isFailedTest } from '../utils/flakiness';
 import { computeRunStats } from '../utils/run-stats';
+import { escapeSlackText } from '../utils/sanitizers';
 import { requestTimeout } from './timeout';
 
 /**
@@ -32,7 +33,7 @@ export class SlackNotifier {
     const failedTests = results
       .filter(isFailedTest)
       .slice(0, 5) // Limit to first 5 failures
-      .map(t => `• ${t.title}`)
+      .map(t => `• ${escapeSlackText(t.title)}`)
       .join('\n');
 
     const moreFailures = failed > 5 ? `\n_...and ${failed - 5} more failures_` : '';

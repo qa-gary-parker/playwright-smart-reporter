@@ -165,7 +165,7 @@ const loadRunFixture = (): ReportData => {
   data.comparison = {
     baselineRun: { ...BASELINE_RUN },
     currentRun: { ...BASELINE_RUN, runId: 'run-fixture', timestamp: '2026-10-08T12:00:00.000Z', passed: 3, failed: 2, flaky: 1, passRate: 60 },
-    changes: { newFailures: [LOGIN_FAILURE.id], fixedTests: [RENDERS_ID], newTests: [], regressions: [], improvements: [], notInBaseline: [] },
+    changes: { newFailures: [LOGIN_FAILURE.id], fixedTests: [RENDERS_ID], newTests: [], regressions: [], improvements: [], notInBaseline: [], newFlaky: [] },
   };
   return data;
 };

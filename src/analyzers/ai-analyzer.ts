@@ -237,7 +237,7 @@ export class AIAnalyzer {
 
       const promises = batch.map(async (test) => {
         try {
-          const prompt = test.aiPrompt ?? this.buildFailurePrompt(test);
+          const prompt = test.aiPrompt || this.buildFailurePrompt(test);
           test.aiSuggestion = await this.callAI(prompt);
         } catch (err) {
           if (!(err instanceof AISkippedError)) console.error(`Failed to get AI suggestion for "${test.title}":`, err);
@@ -318,7 +318,7 @@ export class AIAnalyzer {
 
     // Consistently failing tests (fail on every historical run) are a
     // different, more urgent problem than flakiness.
-    const failingTests = results.filter(r => isConsistentlyFailingScore(r.flakinessScore) && r.outcome !== 'flaky');
+    const failingTests = results.filter(r => isConsistentlyFailingScore(r.flakinessScore) && r.flakinessStatus !== 'insufficient-history' && r.outcome !== 'flaky');
     if (failingTests.length > 0) {
       recommendations.push({
         type: 'flakiness',

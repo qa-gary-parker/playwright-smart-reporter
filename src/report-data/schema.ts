@@ -55,7 +55,7 @@ export interface ReportSummary {
   grades: Record<'A' | 'B' | 'C' | 'D' | 'F', number>;
 }
 
-export type ComparisonKey = 'newFailures' | 'fixedTests' | 'newTests' | 'regressions' | 'improvements' | 'notInBaseline';
+export type ComparisonKey = 'newFailures' | 'fixedTests' | 'newTests' | 'regressions' | 'improvements' | 'notInBaseline' | 'newFlaky';
 
 export interface ReportComparison {
   baselineRun: RunSummary;

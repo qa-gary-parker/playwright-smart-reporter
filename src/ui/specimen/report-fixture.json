@@ -267,6 +267,9 @@
    "notInBaseline": [
     "[Mobile Chrome] demo.spec.ts::regression test for bug #123",
     "[Desktop Chrome] feature-demo.spec.ts::homepage loads and displays heading"
+   ],
+   "newFlaky": [
+    "[Desktop Chrome] demo.spec.ts::flaky behavior - random failure"
    ]
   }
  },
