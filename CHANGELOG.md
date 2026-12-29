@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [4.2.2] - 2026-12-29
+
+A quality gate that passed on 4.2.1 can now fail. When every rule in the gate config is off, `playwright-smart-reporter gate` and `gate.js` exit 1. They printed `PASSED (0 of 0 rules passed)` and exited 0 before.
+
 ### Fixed
 - **The live page shows each event once without a file watcher.** When the system could not watch the events file, the server sent every earlier event again at each poll.
 - **The health digest needs enough runs.** A test is recovered only if it was flaky before, by the same rule as the report. A test that failed every run is not. A performance change needs 3 passing runs before the period and 3 in it.
