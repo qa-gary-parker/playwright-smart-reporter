@@ -1,3 +1,5 @@
+import { requestTimeout } from './timeout';
+
 export class CustomWebhookNotifier {
   private url: string;
 
@@ -15,6 +17,7 @@ export class CustomWebhookNotifier {
     try {
       await fetch(this.url, {
         method: 'POST',
+        signal: requestTimeout(),
         headers: {
           'Content-Type': 'application/json',
           ...headers,

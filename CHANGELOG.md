@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- **`playwright test --list` writes nothing.** It replaced the report of the last run with one where every test was skipped, added an empty run to the history and ran the `onEnd` hook. It now only prints the list.
+- **A run waits for `onData`.** When `onData` waited on something that does not keep Node.js alive, the process ended with exit code 0, without a report, even when tests had failed. The reporter now waits for the function with no time limit, as it does for `onEnd`.
+- **A gate config with no active rule fails.** With a config such as `{ "noNewFlaky": false }`, `playwright-smart-reporter gate` and `gate.js` printed `PASSED (0 of 0 rules passed)` and exited 0. They now exit 1 with a message. `playwright-smart-reporter gate` does the same for an empty config.
+- **Notifications have a time limit.** A Slack, Teams, PagerDuty, email or webhook server that did not answer held the end of the run. The reporter now stops waiting after 10 seconds and logs the error.
+- **`exportPdfFull` does not print an old report.** When the reporter could not write the HTML report, the PDF had the content of the report from an earlier run. The reporter now logs a warning and writes no PDF.
+
 ## [4.2.1] - 2026-12-28
 
 A quality gate that passed on 4.2.0 can now fail. With `excludeKnownFailures`, known timeouts that name no action count. With `noNewClusters`, a test timeout that interrupts an action has a new cluster id, so it counts as new in the first run after the upgrade.

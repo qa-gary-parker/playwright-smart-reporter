@@ -197,6 +197,19 @@ describe('gate CLI (src/bin/gate.ts) flags', () => {
     return { status: res.status, stdout: res.stdout, stderr: res.stderr.trim() };
   }
 
+  it.each([
+    ['a rule set to false', { noNewFlaky: false }],
+    ['a rules entry set to false', { rules: [{ id: 'flaky', noNewFlaky: false }] }],
+    ['no rule', {}],
+  ])('exits 1 on a config with %s, in both CLIs', (_name, config) => {
+    const file = writeJson('no-active-rule.json', config);
+    const error = 'Error: No quality gate rules configured.';
+    const gate = runGate(['--input', 'scanned-data.json', '--config', file]);
+    expect([gate.status, gate.stderr]).toEqual([1, `${error} Use --config or inline flags.`]);
+    const cli = spawnSync(process.execPath, [bundle('cli'), 'gate', '--config', file, '--data', 'scanned-data.json'], { cwd: dir, encoding: 'utf-8' });
+    expect([cli.status, cli.stderr.trim()]).toEqual([1, `${error} Turn on at least one rule in ${file}.`]);
+  });
+
   it('evaluates pass rate, failures, flaky rate and grade given as flags', () => {
     const { status, stdout } = runGate(['--input', 'scanned-data.json', '--min-pass-rate', '100', '--max-failures', '0', '--max-flaky-rate', '0']);
     expect(status).toBe(0);

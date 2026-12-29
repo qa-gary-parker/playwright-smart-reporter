@@ -1,6 +1,7 @@
 import type { TestResultData } from '../types';
 import { isFailedTest } from '../utils/flakiness';
 import { computeRunStats } from '../utils/run-stats';
+import { requestTimeout } from './timeout';
 
 /**
  * Sends test failure notifications to Slack
@@ -39,6 +40,7 @@ export class SlackNotifier {
     try {
       await fetch(this.webhookUrl, {
         method: 'POST',
+        signal: requestTimeout(),
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           text: summary,
@@ -73,6 +75,7 @@ export class SlackNotifier {
     try {
       await fetch(this.webhookUrl, {
         method: 'POST',
+        signal: requestTimeout(),
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: message }),
       });
@@ -108,6 +111,7 @@ export class SlackNotifier {
     try {
       await fetch(this.webhookUrl, {
         method: 'POST',
+        signal: requestTimeout(),
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           attachments: [{

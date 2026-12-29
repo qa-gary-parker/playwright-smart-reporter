@@ -3,7 +3,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import type { QualityGateConfig, QuarantineFile, RunComparison } from '../types';
-import { GATE_RULES, QualityGateEvaluator, validateQualityGates } from '../gates/quality-gate-evaluator';
+import { hasActiveRule, QualityGateEvaluator, validateQualityGates } from '../gates/quality-gate-evaluator';
 import { formatGateReport } from '../gates/quality-gate-reporter';
 import { toTestResultData, type JsonClusterEntry, type JsonTestEntry } from '../generators/json-exporter';
 import type { CoverageSummary } from '../report-data/schema';
@@ -36,23 +36,23 @@ Usage: playwright-smart-reporter gate [options]
 Evaluate quality gates against smart-report-data.json.
 
 Options:
-  --input <path>              Path to smart-report-data.json (default: ./smart-report-data.json)
-  --config <path>             Path to quality gates JSON config file
-  --max-failures <n>          Maximum allowed failures
-  --min-pass-rate <n>         Minimum pass rate percentage
-  --max-flaky-rate <n>        Maximum flaky rate percentage
-  --min-stability-grade <g>   Minimum stability grade (A, B, C, D)
-  --no-new-failures           Fail if new failures detected (requires comparison data)
-  --max-a11y-violations <n>   Maximum accessibility violations (skipped when no test was scanned)
-  --min-coverage <n>          Minimum line coverage percentage (fails when no coverage was collected)
+  --input <path>                 Path to smart-report-data.json (default: ./smart-report-data.json)
+  --config <path>                Path to quality gates JSON config file
+  --max-failures <n>             Maximum allowed failures
+  --min-pass-rate <n>            Minimum pass rate percentage
+  --max-flaky-rate <n>           Maximum flaky rate percentage
+  --min-stability-grade <g>      Minimum stability grade (A, B, C, D)
+  --no-new-failures              Fail if new failures detected (requires comparison data)
+  --max-a11y-violations <n>      Maximum accessibility violations (skipped when no test was scanned)
+  --min-coverage <n>             Minimum line coverage percentage (fails when no coverage was collected)
   --max-duration-regression <n>  Maximum % the tests run longer than the median of their passing runs
-  --no-new-flaky              Fail if a test that passed first time in the baseline run passed on a retry now
-  --no-new-clusters           Fail if a failure cluster is new: no run in history had it
-  --no-expired-quarantine     Fail if a quarantine entry was past its expiresAt when the quarantine file was written
-  --quarantine-file <path>    Quarantine file (default: .smart-quarantine.json in the folder of --input)
-  --exclude-known-failures    Leave known failures out of max failures, min pass rate, new failures and new clusters
-  --known-failures <path>     Known-failures file for --exclude-known-failures (default: the known clusters saved in --input)
-  -h, --help                  Show this help message
+  --no-new-flaky                 Fail if a test that passed first time in the baseline run passed on a retry now
+  --no-new-clusters              Fail if a failure cluster is new: no run in history had it
+  --no-expired-quarantine        Fail if a quarantine entry was past its expiresAt when the quarantine file was written
+  --quarantine-file <path>       Quarantine file (default: .smart-quarantine.json in the folder of --input)
+  --exclude-known-failures       Leave known failures out of max failures, min pass rate, new failures and new clusters
+  --known-failures <path>        Known-failures file for --exclude-known-failures (default: the known clusters saved in --input)
+  -h, --help                     Show this help message
 
 Examples:
   node node_modules/playwright-smart-reporter/dist/bin/gate.js --config gates.json
@@ -197,9 +197,7 @@ function main(): void {
     process.exit(1);
   }
 
-  const hasRules = GATE_RULES.some((rule) => config[rule] !== undefined) || (config.rules?.length ?? 0) > 0;
-
-  if (!hasRules) {
+  if (!hasActiveRule(config)) {
     console.error('Error: No quality gate rules configured. Use --config or inline flags.');
     printUsage();
     process.exit(1);
