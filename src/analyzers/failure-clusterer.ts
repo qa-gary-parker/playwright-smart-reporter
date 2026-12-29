@@ -92,7 +92,8 @@ const SNAPSHOT_MESSAGE = /^(?:Error: )?(?:A snapshot doesn't exist at|(?:Screens
 const EXPECT_LINE = /^(?:Error: )?expect(?:\.\w+)?\(.*/m;
 // Hook, fixture, teardown and modifier timeouts.
 const RUNNER_TIMEOUT = /(?:hook|modifier|Worker teardown) timeout of \d+ms|Fixture "[^"\n]*" timeout of \d+ms|exceeded the test timeout of \d+ms/;
-const INFRASTRUCTURE = /(?:[Pp]age|[Cc]ontext|[Bb]rowser) has been closed|browserType\.(?:launch|connect)|Executable doesn't exist|worker process exited|(?:Target|Page) crashed/;
+// The short messages match only as a whole line, because an app can say "Your page has been closed".
+const INFRASTRUCTURE = /Target page, context or browser has been closed|^(?:\w*Error: )?(?:\w+\.\w+: )?(?:Protocol error \([\w.]+\): )?(?:(?:Target|Page|Context|Browser)(?: has been)? closed|Frame was detached)\.?$|browserType\.(?:launch|connect)|Executable doesn't exist|worker process exited|(?:Target|Page) crashed/m;
 const NETWORK = /net::ERR_|NS_ERROR_|ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|fetch failed|socket hang up/;
 const NAVIGATION = /\b(?:page|frame)\.(?:goto|reload|goBack|goForward|waitForURL|waitForNavigation)\b/;
 

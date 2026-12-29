@@ -1,4 +1,5 @@
 import { formatPassRate } from '../utils/run-stats';
+import { requestTimeout } from './timeout';
 
 export class EmailNotifier {
   private config: Record<string, string>;
@@ -30,6 +31,7 @@ export class EmailNotifier {
       const subject = `Test Report: ${context.passed}/${context.total} passed (${formatPassRate(context.passRate)})`;
       const response = await fetch('https://api.sendgrid.com/v3/mail/send', {
         method: 'POST',
+        signal: requestTimeout(),
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${sendgridApiKey}`,

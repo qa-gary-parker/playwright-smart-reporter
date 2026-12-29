@@ -1,6 +1,8 @@
 import type { TestResultData } from '../types';
 import { isFailedTest } from '../utils/flakiness';
 import { computeRunStats } from '../utils/run-stats';
+import { escapeSlackText } from '../utils/sanitizers';
+import { requestTimeout } from './timeout';
 
 /**
  * Sends test failure notifications to Slack
@@ -31,7 +33,7 @@ export class SlackNotifier {
     const failedTests = results
       .filter(isFailedTest)
       .slice(0, 5) // Limit to first 5 failures
-      .map(t => `• ${t.title}`)
+      .map(t => `• ${escapeSlackText(t.title)}`)
       .join('\n');
 
     const moreFailures = failed > 5 ? `\n_...and ${failed - 5} more failures_` : '';
@@ -39,6 +41,7 @@ export class SlackNotifier {
     try {
       await fetch(this.webhookUrl, {
         method: 'POST',
+        signal: requestTimeout(),
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           text: summary,
@@ -73,6 +76,7 @@ export class SlackNotifier {
     try {
       await fetch(this.webhookUrl, {
         method: 'POST',
+        signal: requestTimeout(),
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text: message }),
       });
@@ -108,6 +112,7 @@ export class SlackNotifier {
     try {
       await fetch(this.webhookUrl, {
         method: 'POST',
+        signal: requestTimeout(),
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           attachments: [{

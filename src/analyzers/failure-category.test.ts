@@ -47,6 +47,13 @@ const CASES: Array<[string, string]> = [
   ['other', 'Error: Account has been closed'],
   ['infrastructure', 'Error: browserContext.newPage: Target page, context or browser has been closed'],
   ['infrastructure', 'Error: page.goto: Browser has been closed'],
+  ['infrastructure', 'Error: page.click: Target closed'],
+  ['infrastructure', 'Error: page.goto: Page closed'],
+  ['infrastructure', 'Error: browser.newContext: Browser closed.\n==================== Browser output: ===================='],
+  ['infrastructure', 'Error: page.goto: Protocol error (Page.navigate): Target closed.'],
+  ['infrastructure', 'Error: frame.click: Frame was detached'],
+  ['other', 'Error: Your session page has been closed'],
+  ['other', 'Error: checkout: Page closed for maintenance'],
   ['assertion', 'AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:\n\n1 !== 2'],
   ['other', ''],
 ];

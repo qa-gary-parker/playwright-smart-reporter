@@ -252,14 +252,15 @@ export class HistoryCollector {
       };
     }
 
+    const runFileName = `${runId}.json`;
+    const runFilePath = path.join(path.dirname(this.historyPath()), 'history-runs', runFileName);
     const runFile: RunSnapshotFile = {
       runId,
       timestamp: this.currentRun.timestamp,
-      tests: snapshots,
+      // The shards of a run share this file
+      tests: this.shard ? { ...savedSnapshots(runFilePath), ...snapshots } : snapshots,
     };
-
-    const runFileName = `${runId}.json`;
-    writeJsonAtomic(path.join(path.dirname(this.historyPath()), 'history-runs', runFileName), runFile);
+    writeJsonAtomic(runFilePath, runFile);
 
     history.runs = [...history.runs.filter((r) => r.runId !== runId), { ...this.currentRun }]
       .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
@@ -362,6 +363,14 @@ function moveLegacyIds(tests: TestHistory['tests'], legacyIds: Map<string, strin
 }
 
 // Write beside the file and rename over it, so a crash or a concurrent reader sees the old file or the new one, never half of one
+function savedSnapshots(file: string): RunSnapshotFile['tests'] {
+  try {
+    return (JSON.parse(fs.readFileSync(file, 'utf-8')) as RunSnapshotFile).tests;
+  } catch {
+    return {};
+  }
+}
+
 function writeJsonAtomic(file: string, data: unknown): void {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmpPath = `${file}.${process.pid}-${Date.now()}.tmp`;

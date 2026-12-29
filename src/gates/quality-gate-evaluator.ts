@@ -64,6 +64,11 @@ export function validateQualityGates(config: QualityGateConfig): void {
   });
 }
 
+/** False when every rule is missing or false: such a config checks nothing, so a gate command must not pass on it. */
+export function hasActiveRule(config: QualityGateConfig): boolean {
+  return [config, ...(config.rules ?? [])].some((entry) => GATE_RULES.some((rule) => entry[rule] !== undefined && entry[rule] !== false));
+}
+
 const valuesOf = (value: string | string[] | undefined) => (value === undefined ? undefined : [value].flat());
 
 function inScope(scope: QualityGateScope): (test: TestResultData) => boolean {

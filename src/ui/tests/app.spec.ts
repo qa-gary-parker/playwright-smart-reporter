@@ -591,6 +591,7 @@ test('the Compare tab lists tests that did not run in the baseline run in their 
   const tree = page.getByRole('tree', { name: 'Changes since the baseline run' });
   await expect(tree.getByRole('treeitem', { level: 1 })).toHaveText([
     /^New failures\s*0$/,
+    /^New flaky tests\s*1$/,
     /^Performance regressions\s*3$/,
     /^Fixed\s*0$/,
     /^Performance improvements\s*1$/,

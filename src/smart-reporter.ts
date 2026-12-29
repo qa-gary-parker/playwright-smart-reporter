@@ -78,7 +78,7 @@ import { QualityGateEvaluator, formatGateReport, validateQualityGates } from './
 import { QuarantineGenerator, quarantineEvents, isExpired, describeQuarantineEntry } from './quarantine';
 import { KNOWN_FAILURES_FILE, describeKnownFailureEntry, markKnownFailures, readKnownFailures } from './analyzers/known-failures';
 import { generateExecutivePdf, type PdfThemeName } from './generators/executive-pdf';
-import { formatDuration, sanitizeFilename, detectCIInfo, isFailedTest, isFlakyTest } from './utils';
+import { formatDuration, sanitizeFilename, detectCIInfo, isFailedTest, isFlakyTest, escapeSlackText } from './utils';
 import { failureError } from './utils/error-stack';
 import { buildRunSummary, computeRunStats } from './utils/run-stats';
 import { readHistoryFile, readRunFiles, rebuildHistory, limitHistory } from './utils/history-merge';
@@ -132,6 +132,8 @@ class SmartReporter implements Reporter {
 
   // State
   private options: SmartReporterOptions;
+  // `playwright test --list` calls onBegin and onEnd too, but runs no test
+  private listOnly = process.argv.includes('--list');
   private results: TestResultData[] = [];
   private resultsMap: Map<string, TestResultData> = new Map(); // Track final result per test
   private outputDir: string = '';
@@ -141,7 +143,7 @@ class SmartReporter implements Reporter {
   private runnerErrors: string[] = [];
   private ciInfo?: CIInfo;
   private liveWriter: LiveWriter;
-  private liveFirstFailureSent: boolean = false;
+  private firstFailureSend?: Promise<unknown>;
   private ownership = new Map<string, OwnerInfo>();
   private testIds = new Map<string, string>(); // Playwright's test.id -> the id results and history are keyed on
   private allTests: TestCase[] = [];
@@ -195,6 +197,11 @@ class SmartReporter implements Reporter {
     }
   }
 
+  // False for --list, so Playwright adds the reporter that prints the list
+  printsToStdio(): boolean {
+    return !this.listOnly;
+  }
+
   /**
    * Called when the test run begins
    * Initializes collectors, analyzers, and loads test history
@@ -202,6 +209,7 @@ class SmartReporter implements Reporter {
    * @param _suite - Root test suite (unused)
    */
   onBegin(config: FullConfig, suite: Suite): void {
+    if (this.listOnly) return;
     this.startTime = Date.now();
     this.begunAt = this.startTime;
     // Issue #20: Support path resolution relative to current working directory
@@ -571,23 +579,23 @@ class SmartReporter implements Reporter {
       outcome,
     });
 
-    // Live: notify on the first test that fails for good. An attempt Playwright will retry may still pass,
-    // and a test.fail() test that failed is not a failure.
-    if (this.options.live?.notifyOnFirstFailure && !this.liveFirstFailureSent && !mayRetry && isFailedTest(testData)) {
-      this.liveFirstFailureSent = true;
-      // As at the end of the run, notifications take precedence over the legacy webhooks
-      if (this.notificationManager) {
-        this.notificationManager.notifyFirstFailure(testData).catch(() => {});
-      } else {
-        const msg = firstFailureMessage(testData);
-        if (this.options.slackWebhook) {
-          this.slackNotifier.sendMessage(msg).catch(() => {});
-        }
-        if (this.options.teamsWebhook) {
-          this.teamsNotifier.sendMessage(msg).catch(() => {});
-        }
-      }
+    // An attempt Playwright will retry may still pass, and a test.fail() test that failed is not a failure.
+    if (!mayRetry && isFailedTest(testData)) this.sendFirstFailure(testData);
+  }
+
+  // Live: notify on the first test that fails for good
+  private sendFirstFailure(test: TestResultData): void {
+    if (!this.options.live?.notifyOnFirstFailure || this.firstFailureSend) return;
+    // As at the end of the run, notifications take precedence over the legacy webhooks
+    if (this.notificationManager) {
+      this.firstFailureSend = this.notificationManager.notifyFirstFailure(test);
+      return;
     }
+    const message = firstFailureMessage(test);
+    this.firstFailureSend = Promise.all([
+      this.slackNotifier.sendMessage(escapeSlackText(message)),
+      this.teamsNotifier.sendMessage(message),
+    ]).catch(() => {});
   }
 
   /**
@@ -596,6 +604,7 @@ class SmartReporter implements Reporter {
    * @param result - Full test run result
    */
   async onEnd(result: FullResult): Promise<{ status?: FullResult['status'] } | undefined> {
+    if (this.listOnly) return undefined;
     // Tests that never started (a failed setup project, --max-failures, Ctrl-C) get no onTestEnd, and the
     // global timeout skips it for the test it cuts off. Playwright reports them as skipped, so add them.
     for (const test of this.allTests) {
@@ -612,6 +621,8 @@ class SmartReporter implements Reporter {
 
     // A run that stopped before a retry leaves attempts unsettled
     for (const r of this.results) this.settleAttemptEvidence(r);
+    const failedTest = this.results.find(isFailedTest);
+    if (failedTest) this.sendFirstFailure(failedTest);
 
     // merge-reports calls onBegin after every test ran
     const merged = this.results.some((r) => r.attempts?.some((a) => a.startTime !== undefined && a.startTime < this.begunAt));
@@ -968,7 +979,9 @@ class SmartReporter implements Reporter {
 
     if (this.options.exportPdf) {
       try {
-        if (this.options.exportPdfFull) {
+        if (this.options.exportPdfFull && !reportWritten) {
+          console.warn('⚠️  The HTML report was not written, so there is no full PDF');
+        } else if (this.options.exportPdfFull) {
           // Legacy: full HTML-to-PDF dump via playwright-core
           const pdfPath = await exportPdfReport(outputPath, this.options, exportDir);
           if (pdfPath) {
@@ -1043,6 +1056,8 @@ class SmartReporter implements Reporter {
       }
     }
 
+    await this.firstFailureSend;
+
     // Send webhook notifications if enabled
     const { failed } = computeRunStats(this.results);
 
@@ -1092,6 +1107,8 @@ class SmartReporter implements Reporter {
   // The hook gets a copy: report tests share nested objects with this.results, which history and the other exports read
   private async applyOnData(data: ReportData): Promise<ReportData> {
     if (!this.options.onData) return data;
+    // As for onEnd below: Node must not exit with status 0 while the hook waits
+    const keepAlive = setInterval(() => {}, 60_000);
     try {
       const copy = structuredClone(data);
       const edited = (await this.options.onData(copy)) ?? copy;
@@ -1100,6 +1117,8 @@ class SmartReporter implements Reporter {
     } catch (err) {
       console.warn('⚠️  onData failed, so the report has the original data:', err);
       return data;
+    } finally {
+      clearInterval(keepAlive);
     }
   }
 

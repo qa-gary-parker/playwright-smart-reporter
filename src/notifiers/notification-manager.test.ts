@@ -218,6 +218,35 @@ describe('NotificationManager', () => {
     });
   });
 
+  describe('Slack escaping', () => {
+    const title = 'shows <!channel> & <b>';
+    const escaped = 'shows &lt;!channel&gt; &amp; &lt;b&gt;';
+    const slack: NotificationConfig = { channel: 'slack', config: { webhookUrl: 'https://hooks/slack' }, owners: ['@org/a'], quarantineEvents: true };
+    const teams: NotificationConfig = { ...slack, channel: 'teams', config: { webhookUrl: 'https://hooks/teams' } };
+    const test = failing({ title, owners: ['@org/a'] });
+    const texts = () => requests().map(r => r.body.text);
+
+    it('escapes the values in a template and keeps the markup of the template', async () => {
+      await new NotificationManager([{ ...slack, template: '<!here> {{failedTests}}' }, { ...teams, template: '<b>{{failedTests}}</b>' }]).notify([test], NOW);
+
+      expect(texts()).toEqual([`<!here> ${escaped}`, `<b>${title}</b>`]);
+    });
+
+    it('escapes the default, first-failure and quarantine messages for Slack only', async () => {
+      const manager = new NotificationManager([slack, teams]);
+      await manager.notify([test], NOW);
+      await manager.notifyFirstFailure(test);
+      await manager.notifyQuarantine([{ kind: 'released', entry: { testId: 'a', title, file: 'a.spec.ts', quarantinedAt: '2026-10-01T00:00:00.000Z', owners: ['@org/a'] } }]);
+
+      const messages = (t: string) => [
+        `Test Run: 0/1 passed (0%) — 1 failures owned by @org/a: ${t}`,
+        `First failure detected: "${t}" in test.spec.ts`,
+        `Quarantine changes:\nreleased: "${t}" in a.spec.ts, @org/a`,
+      ];
+      expect(texts()).toEqual(messages(escaped).flatMap((m, i) => [m, messages(title)[i]]));
+    });
+  });
+
   describe('webhook payloadTemplate', () => {
     it('JSON-escapes values in the webhook body and leaves Slack text unescaped', async () => {
       const title = 'says "hi" from C:\\tmp $\' end';
@@ -244,7 +273,7 @@ describe('NotificationManager', () => {
 
       expect(fetchMock.mock.calls).toEqual([[
         'https://hooks.example.test/webhook',
-        { method: 'POST', headers: { 'Content-Type': 'application/vnd.ci+json', 'X-Key': 'v' }, body: '{"n":"1"}' },
+        { method: 'POST', headers: { 'Content-Type': 'application/vnd.ci+json', 'X-Key': 'v' }, body: '{"n":"1"}', signal: expect.any(AbortSignal) },
       ]]);
     });
 
@@ -439,6 +468,12 @@ describe('NotificationManager', () => {
       }]);
     });
 
+    it('escapes the test titles in the Slack summary', async () => {
+      await new SlackNotifier('https://hooks.slack.com/legacy').notify([failing({ title: 'shows <!channel> & <b>' })]);
+
+      expect(requests()[0].body.blocks[1].text.text).toBe('*Failed Tests:*\n• shows &lt;!channel&gt; &amp; &lt;b&gt;');
+    });
+
     it('posts a Teams MessageCard of the first five failures, and nothing for a run without failures', async () => {
       const teams = new TeamsNotifier('https://teams.webhook/legacy');
 
@@ -565,6 +600,41 @@ describe('NotificationManager', () => {
 
       expect(urls()).toEqual(['https://hooks.slack.com/test', 'https://teams.webhook/test']);
       expect(error.mock.calls).toEqual([['Failed to send Slack message:', offline]]);
+    });
+
+    it('gives up on a server that does not answer, on every channel', async () => {
+      const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const timeout = AbortSignal.timeout.bind(AbortSignal);
+      vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => timeout(ms / 1000));
+      fetchMock.mockImplementation((_url, init) => new Promise((_resolve, reject) => {
+        init.signal?.addEventListener('abort', () => reject(init.signal!.reason));
+      }));
+      const slack = new SlackNotifier('https://hooks.slack.com/test');
+      const teams = new TeamsNotifier('https://teams.webhook/test');
+
+      await new NotificationManager([
+        { channel: 'slack', config: { webhookUrl: 'https://hooks.slack.com/test' } },
+        { channel: 'teams', config: { webhookUrl: 'https://teams.webhook/test' } },
+        { channel: 'pagerduty', config: { routingKey: 'key' } },
+        { channel: 'email', config: { sendgridApiKey: 'SG.key', from: 'a@example.com', to: 'b@example.com' } },
+        { channel: 'webhook', config: { url: 'https://hooks.example.test/webhook' } },
+      ]).notify([failing()], NOW);
+      await slack.notify([failing()]);
+      await slack.sendRichNotification({ title: 't', summary: 's', fields: [] });
+      await teams.notify([failing()]);
+      await teams.sendRichNotification({ title: 't', summary: 's', facts: [] });
+
+      expect(errors.mock.calls.map(([message, err]) => [message, (err as Error).name])).toEqual([
+        'Failed to send Slack message:',
+        'Failed to send Teams message:',
+        'Failed to send PagerDuty alert:',
+        'Failed to send email notification:',
+        'Failed to send custom webhook notification:',
+        'Failed to send Slack notification:',
+        'Failed to send Slack notification:',
+        'Failed to send Teams notification:',
+        'Failed to send Teams notification:',
+      ].map((message) => [message, 'TimeoutError']));
     });
   });
 });

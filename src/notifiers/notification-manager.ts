@@ -7,6 +7,7 @@ import { EmailNotifier } from './email-notifier';
 import { CustomWebhookNotifier } from './custom-webhook-notifier';
 import { isFailedTest } from '../utils/flakiness';
 import { computeRunStats, formatPassRate, runStabilityGrade } from '../utils/run-stats';
+import { escapeSlackText } from '../utils/sanitizers';
 
 interface NotificationContext {
   total: number;
@@ -101,7 +102,7 @@ export class NotificationManager {
         // Conditions see only this test, before clustering, so minFailures above 1, stabilityGradeDrop and newClusters never pass
         if (config.conditions && !evaluateConditions(config.conditions, buildContext([test], Date.now()), [test])) continue;
         const notifier = config.channel === 'slack' ? new SlackNotifier(config.config.webhookUrl) : new TeamsNotifier(config.config.webhookUrl);
-        await notifier.sendMessage(message);
+        await notifier.sendMessage(config.channel === 'slack' ? escapeSlackText(message) : message);
       } catch (err) {
         console.error(`Failed to send ${config.channel} notification: ${err instanceof Error ? err.message : String(err)}`);
       }
@@ -117,7 +118,8 @@ export class NotificationManager {
         const scoped = owned ? events.filter(e => owned(e.entry)) : events;
         if (scoped.length === 0) continue;
         const notifier = config.channel === 'slack' ? new SlackNotifier(config.config.webhookUrl) : new TeamsNotifier(config.config.webhookUrl);
-        await notifier.sendMessage(quarantineMessage(scoped));
+        const message = quarantineMessage(scoped);
+        await notifier.sendMessage(config.channel === 'slack' ? escapeSlackText(message) : message);
       } catch (err) {
         console.error(`Failed to send ${config.channel} notification: ${err instanceof Error ? err.message : String(err)}`);
       }
@@ -142,11 +144,12 @@ export class NotificationManager {
           continue;
         }
 
-        // Render message
+        // Render message. A Slack template can hold markup, so only its values are escaped.
+        const escape = config.channel === 'slack' ? escapeSlackText : (value: string) => value;
         const message = config.template
-          ? renderTemplate(config.template, ctx)
-          : `Test Run: ${ctx.passed}/${ctx.total} passed (${formatPassRate(ctx.passRate)}) — ${ctx.failed} failures` +
-            (owned ? ` owned by ${config.owners!.join(', ')}: ${ctx.failedTests}` : '');
+          ? renderTemplate(config.template, ctx, escape)
+          : escape(`Test Run: ${ctx.passed}/${ctx.total} passed (${formatPassRate(ctx.passRate)}) — ${ctx.failed} failures` +
+            (owned ? ` owned by ${config.owners!.join(', ')}: ${ctx.failedTests}` : ''));
 
         // Dispatch to channel
         switch (config.channel) {
