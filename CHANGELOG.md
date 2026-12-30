@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **The report folder has every file the report links to.** Videos and files attached with a `path` were links into `test-results/`, so they broke when the report moved. The reporter now copies them to `attachments/` next to the report. The report folder is larger by the size of these files (#144).
+
 ### Changed
 - **AI analysis asks once per failure cluster.** It asked once for each failed test and again for each cluster. The tests of a cluster now share one answer, so a run with many similar failures sends fewer requests. The prompt has the full context of the first test and the titles of up to five others.
 

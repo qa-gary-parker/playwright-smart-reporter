@@ -1389,7 +1389,7 @@ reporter: [
 
 - `data` is the report data from before `onData`. With [`redact`](#redacting-report-files) on, it has the same redaction as the report files.
 - `info.reportPath` is the HTML report. It is not set when the reporter could not write the report.
-- `info.files` lists the absolute paths of the HTML report, its data file and each export that was written: JSON, failure bundle, JUnit, CTRF, metrics and PDF. With `cspSafe`, it also lists the `.css` and `.js` files of the report. It does not list the trace files in `traces/` or the screenshot files that `cspSafe` writes. To publish the report, upload its folder.
+- `info.files` lists the absolute paths of the HTML report, its data file and each export that was written: JSON, failure bundle, JUnit, CTRF, metrics and PDF. With `cspSafe`, it also lists the `.css` and `.js` files of the report. It does not list the files in `traces/` and `attachments/` or the screenshot files that `cspSafe` writes. To publish the report, upload its folder.
 - `info.gate` is the quality gate result. It is not set when `qualityGates` is not set, or when the gate evaluation failed.
 - The hook runs before the notifications. It cannot change the notifications, the gate result or the run status: it gets copies, and the reporter ignores what it returns.
 - If the function throws, the reporter logs a warning and continues.
@@ -1431,7 +1431,7 @@ Every output is built from these fields. So the HTML report, the JSON, JUnit and
 
 These are not redacted:
 
-- Trace zips, screenshots, videos and other attachment files. The download link of a `path` attachment opens the original file, also when its preview is redacted.
+- Trace zips, screenshots, videos and other attachment files. The download link of a `path` attachment opens a copy of the original file, also when its preview is redacted.
 - Base64 attachments in the report that have no preview.
 - Test titles, test ids, file paths and annotations.
 - Network request bodies and accessibility results.
@@ -1503,6 +1503,8 @@ reporter: [
 Click **Open trace** in the test detail header, **Open** on a trace attachment, or a trace tile in the Gallery. The built-in viewer has a film strip, actions panel, before/after screenshots, network waterfall, console messages, and errors.
 
 The reporter copies traces to `traces/` next to the report: `<test id>-trace-<i>.zip` for the last attempt, and, for a flaky test, `<test id>-attempt-<n>-trace-<i>.zip` for each attempt before it (`n` is the attempt number, from 1). In the test id, `/`, `\` and `:` become `__`.
+
+It copies videos and the files attached with a `path` to `attachments/` in the same way: `<test id>-video-<i>.webm` and `<test id>-file-<i>.<ext>`.
 
 Browsers block the viewer from reading trace files over `file://`. There, the viewer offers **Load from file** and **Copy CLI command** (`npx playwright show-trace`). To open traces with one click, serve the report.
 
@@ -1604,7 +1606,7 @@ steps:
 
 ### Uploading the Report
 
-Upload the HTML file together with the files the reporter wrote next to it: `<name>-data.js` (when [asset mode](#report-size-and-asset-mode) moves data out), the `traces/` folder, and `<name>.css`, `<name>.js`, and the screenshot files (with `cspSafe: true`). Uploading the output folder covers all of them.
+Upload the HTML file together with the files the reporter wrote next to it: `<name>-data.js` (when [asset mode](#report-size-and-asset-mode) moves data out), the `traces/` and `attachments/` folders, and `<name>.css`, `<name>.js`, and the screenshot files (with `cspSafe: true`). Uploading the output folder covers all of them.
 
 ### CI Auto-Detection
 
