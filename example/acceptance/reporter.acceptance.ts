@@ -666,6 +666,27 @@ describe('failed attempts', () => {
   });
 });
 
+describe('linked files', () => {
+  it('keeps the videos and files of every attempt when the report folder moves to another place', () => {
+    const out = path.join(tmp, 'linked-files');
+    const moved = path.join(tmp, 'linked-files-moved');
+    runSuite(out, { outputFile: path.join(out, 'report/smart-report.html') }, [], 'test', { ACCEPTANCE_MATCH: 'linked-files.fixtures.ts' });
+    fs.renameSync(path.join(out, 'report'), moved);
+    fs.rmSync(out, { recursive: true });
+
+    const [test] = reportData(fs.readFileSync(path.join(moved, 'smart-report.html'), 'utf8')).tests;
+    const read = (link?: string) => {
+      const file = path.resolve(moved, link ?? '');
+      return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : `missing: ${link}`;
+    };
+
+    expect(test.attempts?.[0].attachments?.videos.map(read)).toEqual(['video of attempt 1']);
+    expect(test.attachments?.videos.map(read)).toEqual(['video of attempt 2']);
+    expect(read(test.videoPath)).toBe('video of attempt 2');
+    expect(test.attachments?.custom.map((c) => [c.name, read(c.path)])).toEqual([['server log', 'server log of attempt 2']]);
+  });
+});
+
 describe('onData hook', () => {
   it('waits for a hook that nothing else keeps Node alive for, and the breached gate still fails the run', () => {
     const out = path.join(tmp, 'on-data-unref');

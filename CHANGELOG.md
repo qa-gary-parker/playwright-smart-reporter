@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **The report folder has every file the report links to.** Videos and files attached with a `path` were links into `test-results/`, so they broke when the report moved. The reporter now copies them to `attachments/` next to the report. The report folder is larger by the size of these files (#144).
+
 ## [4.2.3] - 2026-12-30
 
 A quality gate that passed on 4.2.2 can now fail. A gate rule with a value of the wrong type, such as `noNewFailures: "true"`, `minPassRate: "95"` or `maxFailures: false`, stops with an error. To turn a number rule off, remove it.
