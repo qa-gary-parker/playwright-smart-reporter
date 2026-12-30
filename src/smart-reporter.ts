@@ -16,6 +16,7 @@ import * as fs from 'fs';
 import type {
   SmartReporterOptions,
   TestResultData,
+  AttachmentData,
   AttemptData,
   TestHistory,
   RunComparison,
@@ -741,29 +742,36 @@ class SmartReporter implements Reporter {
 
     const outputPath = path.resolve(this.outputDir, this.options.outputFile ?? 'smart-report.html');
 
-    // Copy trace files to traces subdirectory for browser download BEFORE HTML generation
-    const tracesDir = path.join(path.dirname(outputPath), 'traces');
-    const copyTraces = (traces: string[], prefix: string) => {
-      for (let i = 0; i < traces.length; i++) {
-        const tracePath = traces[i];
-        if (!fs.existsSync(tracePath)) continue;
-        const traceFileName = `${prefix}-trace-${i}.zip`;
-        try {
-          fs.mkdirSync(tracesDir, { recursive: true });
-          fs.copyFileSync(tracePath, path.join(tracesDir, traceFileName));
-          // Update the path to relative for HTML
-          traces[i] = `./traces/${traceFileName}`;
-        } catch (err) {
-          console.warn(`⚠️  Could not copy trace ${tracePath}:`, err);
-        }
+    // Copy the traces, videos and files the report links to beside it, BEFORE HTML generation,
+    // so the links still work when the report folder moves
+    const exportDir = path.dirname(outputPath);
+    const copyLinked = (link: string, folder: string, fileName: string): string => {
+      const source = path.resolve(exportDir, link);
+      if (!fs.existsSync(source)) return link;
+      try {
+        fs.mkdirSync(path.join(exportDir, folder), { recursive: true });
+        fs.copyFileSync(source, path.join(exportDir, folder, fileName));
+        return `./${folder}/${fileName}`;
+      } catch (err) {
+        console.warn(`⚠️  Could not copy ${source}:`, err);
+        return link;
       }
+    };
+    const copyAttachments = (attachments: Partial<AttachmentData> | undefined, prefix: string) => {
+      const { traces = [], videos = [], custom = [] } = attachments ?? {};
+      traces.forEach((trace, i) => { traces[i] = copyLinked(trace, 'traces', `${prefix}-trace-${i}.zip`); });
+      videos.forEach((video, i) => { videos[i] = copyLinked(video, 'attachments', `${prefix}-video-${i}${path.extname(video)}`); });
+      custom.forEach((file, i) => {
+        if (file.path) file.path = copyLinked(file.path, 'attachments', `${prefix}-file-${i}${path.extname(file.path)}`);
+      });
     };
     for (const result of this.results) {
       // Sanitize testId to prevent path separator issues
       const safeTestId = sanitizeFilename(result.testId);
-      copyTraces(result.attachments?.traces ?? [], safeTestId);
+      copyAttachments(result.attachments, safeTestId);
+      if (result.videoPath) result.videoPath = result.attachments?.videos[0];
       for (const attempt of result.attempts ?? []) {
-        copyTraces(attempt.attachments?.traces ?? [], `${safeTestId}-attempt-${attempt.retry + 1}`);
+        copyAttachments(attempt.attachments, `${safeTestId}-attempt-${attempt.retry + 1}`);
       }
     }
 
@@ -790,8 +798,6 @@ class SmartReporter implements Reporter {
 	        // ignore
 	      }
 	    }
-
-    const exportDir = path.dirname(outputPath);
 
     // Known failures - before the gates, which can leave them out
     const knownFailuresPath = path.resolve(exportDir, this.options.knownFailures?.file ?? KNOWN_FAILURES_FILE);
