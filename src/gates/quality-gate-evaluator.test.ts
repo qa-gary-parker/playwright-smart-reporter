@@ -1050,6 +1050,11 @@ describe('QualityGateEvaluator', () => {
       ['a scoped minCoverage', { rules: [{ scope: { tag: '@a' }, minCoverage: 80 }] }, 'quality gate rules[0]: minCoverage cannot be scoped, because coverage is measured for the whole run.'],
       ['a scoped noExpiredQuarantine', { rules: [{ scope: { owner: '@shop' }, noExpiredQuarantine: true }] }, 'quality gate rules[0]: noExpiredQuarantine cannot be scoped, because a quarantined test often does not run.'],
       ['a scope value that is not text', { rules: [{ scope: { tag: 1 }, maxFailures: 0 }] }, 'quality gate rules[0].scope.tag must be a string or an array of strings.'],
+      ['a string boolean rule', { noNewFailures: 'true' }, 'noNewFailures must be true or false (got "true").'],
+      ['a string boolean rule in rules[]', { rules: [{ noNewFailures: 'true' }] }, 'quality gate rules[0].noNewFailures must be true or false (got "true").'],
+      ['a non-number maxFailures', { maxFailures: true }, 'maxFailures must be a finite number (got true).'],
+      ['a percent string minPassRate', { minPassRate: '95%' }, 'minPassRate must be a finite number (got "95%").'],
+      ['a lowercase stability grade', { minStabilityGrade: 'a' }, 'minStabilityGrade must be "A", "B", "C", or "D" (got "a").'],
       ['rules that are not a list', { rules: { maxFailures: 0 } }, 'quality gate "rules" must be an array.'],
     ])('rejects %s', (_, config, message) => {
       expect(() => validateQualityGates(config as QualityGateConfig)).toThrow(new Error(message));

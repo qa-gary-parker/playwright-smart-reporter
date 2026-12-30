@@ -26,6 +26,26 @@ const SCOPE_KEYS = ['tag', 'project', 'file', 'owner'] as const satisfies Readon
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
+const BOOLEAN_RULES = new Set<string>(['noNewFailures', 'noNewFlaky', 'noNewClusters', 'noExpiredQuarantine']);
+const NUMBER_RULES = new Set<string>(['maxFailures', 'minPassRate', 'maxFlakyRate', 'maxA11yViolations', 'maxA11yCritical', 'maxA11ySerious', 'minCoverage', 'maxDurationRegression']);
+const STABILITY_GRADES = new Set(['A', 'B', 'C', 'D']);
+
+/** Throws when a rule value has the wrong type (so "true" cannot silently pass the gate). */
+function assertRuleValue(rule: string, value: unknown, at: string): void {
+  if (BOOLEAN_RULES.has(rule)) {
+    if (typeof value !== 'boolean') throw new Error(`${at} must be true or false (got ${JSON.stringify(value)}).`);
+    return;
+  }
+  if (NUMBER_RULES.has(rule)) {
+    if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(`${at} must be a finite number (got ${JSON.stringify(value)}).`);
+    return;
+  }
+  if (rule === 'minStabilityGrade') {
+    if (typeof value !== 'string' || !STABILITY_GRADES.has(value)) throw new Error(`${at} must be "A", "B", "C", or "D" (got ${JSON.stringify(value)}).`);
+  }
+}
+
+
 /** Throws on a config the evaluator would misread, so a typo cannot pass the gate. */
 export function validateQualityGates(config: QualityGateConfig): void {
   if (!isObject(config)) throw new Error('quality gate config must be an object.');
@@ -34,6 +54,9 @@ export function validateQualityGates(config: QualityGateConfig): void {
   if (unknown) throw new Error(`unknown quality gate rule "${unknown}". Known rules: ${GATE_RULES.join(', ')}.`);
   if (config.excludeKnownFailures !== undefined && typeof config.excludeKnownFailures !== 'boolean') {
     throw new Error(`excludeKnownFailures must be true or false (got ${JSON.stringify(config.excludeKnownFailures)}).`);
+  }
+  for (const rule of GATE_RULES) {
+    if (config[rule] !== undefined) assertRuleValue(rule, config[rule], rule);
   }
   if (config.rules === undefined) return;
   if (!Array.isArray(config.rules)) throw new Error('quality gate "rules" must be an array.');
@@ -47,6 +70,7 @@ export function validateQualityGates(config: QualityGateConfig): void {
     const unknownKey = names.find((key) => !isRule(key));
     if (unknownKey) throw new Error(`unknown key "${unknownKey}" in ${at}. Known keys: id, scope, severity, ${GATE_RULES.join(', ')}.`);
     if (names.length !== 1) throw new Error(`${at} must name exactly one rule (found ${names.join(', ') || 'none'}).`);
+    assertRuleValue(names[0], rule[names[0]], `${at}.${names[0]}`);
     if (severity !== undefined && severity !== 'fail' && severity !== 'warn') throw new Error(`${at}.severity must be "fail" or "warn" (got ${JSON.stringify(severity)}).`);
     if (id !== undefined) {
       if (typeof id !== 'string') throw new Error(`${at}.id must be a string.`);
