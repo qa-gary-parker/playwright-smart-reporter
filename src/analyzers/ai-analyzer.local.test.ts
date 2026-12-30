@@ -141,6 +141,26 @@ describe('AIAnalyzer with a local model', () => {
     expect(stub.requests.map((r) => [r.path, r.body.model, r.authorization])).toStrictEqual([['/v1/chat/completions', 'gateway-model', 'Bearer sk-gateway']]);
   });
 
+  it('asks once per cluster and gives every test in the cluster that answer', async () => {
+    let calls = 0;
+    const stub = await startStub((res) => reply(`answer ${++calls}`)(res));
+    const results = [failed(1), failed(2), failed(3), failed(4), failed(5)];
+    const cluster = (id: string, ...tests: TestResultData[]): FailureCluster => ({ id, errorType: 'Error', count: tests.length, tests });
+    const clusters = [cluster('c1', results[0], results[2], results[3]), cluster('c2', results[1])];
+
+    await new AIAnalyzer({ provider: 'ollama', baseUrl: stub.origin }, {}).analyzeFailed(results, clusters);
+
+    const answerFor = (title: string) => {
+      const i = stub.requests.findIndex((r) => r.body.messages[0].content.includes(`Test: ${title}\n`));
+      return `answer ${i + 1}`;
+    };
+    expect(stub.requests.length).toBe(3);
+    expect(results.map((r) => r.aiSuggestion)).toStrictEqual(
+      ['test 1', 'test 2', 'test 1', 'test 1', 'test 5'].map(answerFor),
+    );
+    expect(clusters.map((c) => c.aiSuggestion)).toStrictEqual(['test 1', 'test 2'].map(answerFor));
+  });
+
   it('skips all analysis with one warning when the host is unreachable', async () => {
     const port = await closedPort();
     const analyzer = new AIAnalyzer(undefined, { OLLAMA_HOST: `127.0.0.1:${port}` });
@@ -148,7 +168,7 @@ describe('AIAnalyzer with a local model', () => {
     const cluster: FailureCluster = { id: 'c1', errorType: 'Error', count: 4, tests: results };
 
     await analyzer.analyzeFailed(results);
-    await analyzer.analyzeClusters([cluster]);
+    await analyzer.analyzeFailed(results, [cluster]);
     const summary = await analyzer.analyzeSuiteHealth(results, STATS, [cluster], []);
 
     expect(warnSpy.mock.calls).toStrictEqual([[

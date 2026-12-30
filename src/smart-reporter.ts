@@ -665,10 +665,7 @@ class SmartReporter implements Reporter {
     // An AI outage must never fail the run (Phase 0.5)
     try {
       if (this.aiAnalyzer) {
-        await this.aiAnalyzer.analyzeFailed(this.results);
-        if (failureClusters.length > 0) {
-          await this.aiAnalyzer.analyzeClusters(failureClusters);
-        }
+        await this.aiAnalyzer.analyzeFailed(this.results, failureClusters);
         // AI Suite Health Summary (opt-out with enableAISuiteHealth: false)
         if (options.enableAISuiteHealth !== false && this.aiAnalyzer.isAvailable()) {
           const { total, passed, failed, skipped, passRate } = computeRunStats(this.results);

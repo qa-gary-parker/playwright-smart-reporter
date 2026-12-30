@@ -212,7 +212,8 @@ export class AIAnalyzer {
     return !!this.provider;
   }
 
-  async analyzeFailed(results: TestResultData[]): Promise<void> {
+  /** Asks once per cluster, and once for each failed test outside a cluster. Every test gets the answer of its cluster. */
+  async analyzeFailed(results: TestResultData[], clusters: FailureCluster[] = []): Promise<void> {
     const failedTests = results.filter(
       r => r.status === 'failed' || r.status === 'timedOut'
     );
@@ -227,20 +228,27 @@ export class AIAnalyzer {
 
     console.log(`\n   Analyzing ${failedTests.length} failure(s) with AI (${this.provider!.provider}, ${this.provider!.model})...`);
 
-    const BATCH_SIZE = 3;
-    for (let i = 0; i < failedTests.length; i += BATCH_SIZE) {
-      if (this.skipReason) break;
-      const batch = failedTests.slice(i, i + BATCH_SIZE);
-      const batchNum = Math.floor(i / BATCH_SIZE) + 1;
-      const totalBatches = Math.ceil(failedTests.length / BATCH_SIZE);
-      console.log(`   Batch ${batchNum}/${totalBatches} (${batch.length} tests)...`);
+    const clustered = new Set(clusters.flatMap(c => c.tests));
+    const requests: Array<{ tests: TestResultData[]; cluster?: FailureCluster }> = [
+      ...clusters.map(cluster => ({ tests: cluster.tests, cluster })),
+      ...failedTests.filter(t => !clustered.has(t)).map(t => ({ tests: [t] })),
+    ];
 
-      const promises = batch.map(async (test) => {
+    const BATCH_SIZE = 3;
+    for (let i = 0; i < requests.length; i += BATCH_SIZE) {
+      if (this.skipReason) break;
+      const batch = requests.slice(i, i + BATCH_SIZE);
+      const batchNum = Math.floor(i / BATCH_SIZE) + 1;
+      const totalBatches = Math.ceil(requests.length / BATCH_SIZE);
+      console.log(`   Batch ${batchNum}/${totalBatches} (${batch.length} requests)...`);
+
+      const promises = batch.map(async ({ tests, cluster }) => {
         try {
-          const prompt = test.aiPrompt || this.buildFailurePrompt(test);
-          test.aiSuggestion = await this.callAI(prompt);
+          const suggestion = await this.callAI(this.buildFailurePrompt(tests));
+          for (const test of tests) test.aiSuggestion = suggestion;
+          if (cluster) cluster.aiSuggestion = suggestion;
         } catch (err) {
-          if (!(err instanceof AISkippedError)) console.error(`Failed to get AI suggestion for "${test.title}":`, err);
+          if (!(err instanceof AISkippedError)) console.error(`Failed to get AI suggestion for "${tests[0].title}":`, err);
         }
       });
 
@@ -248,23 +256,6 @@ export class AIAnalyzer {
     }
 
     if (!this.skipReason) console.log(`   AI analysis complete`);
-  }
-
-  async analyzeClusters(clusters: FailureCluster[]): Promise<void> {
-    if (clusters.length === 0) return;
-    if (!this.isAvailable() || this.skipReason) return;
-
-    console.log(`\n   Analyzing ${clusters.length} failure cluster(s) with AI...`);
-
-    for (const cluster of clusters) {
-      if (this.skipReason) break;
-      try {
-        const prompt = this.buildClusterPrompt(cluster);
-        cluster.aiSuggestion = await this.callAI(prompt);
-      } catch (err) {
-        if (!(err instanceof AISkippedError)) console.error(`Failed to get AI suggestion for cluster "${cluster.errorType}":`, err);
-      }
-    }
   }
 
   async analyzeSuiteHealth(
@@ -548,8 +539,8 @@ export class AIAnalyzer {
     return data.candidates[0]?.content?.parts[0]?.text || 'No suggestion available';
   }
 
-  private buildFailurePrompt(test: TestResultData): string {
-    return `Analyze this Playwright test failure and suggest a fix. Be concise (2-3 sentences max).
+  private buildFailurePrompt([test, ...others]: TestResultData[]): string {
+    const prompt = test.aiPrompt || `Analyze this Playwright test failure and suggest a fix. Be concise (2-3 sentences max).
 
 Test: ${test.title}
 File: ${test.file}
@@ -557,23 +548,17 @@ Error:
 ${test.error || 'Unknown error'}
 
 Provide a brief, actionable suggestion to fix this failure.`;
-  }
+    if (others.length === 0) return prompt;
 
-  private buildClusterPrompt(cluster: FailureCluster): string {
-    const testTitles = cluster.tests.slice(0, 5).map(t => t.title).join('\n- ');
-    const moreTests = cluster.count > 5 ? `\n... and ${cluster.count - 5} more` : '';
+    const titles = others.slice(0, 5).map(t => `- ${t.title}`);
+    if (others.length > 5) titles.push(`- ... and ${others.length - 5} more`);
+    return `${prompt}
 
-    return `Analyze this group of similar test failures and suggest a fix. Be concise (2-3 sentences max).
+# Other tests with the same failure
 
-Error Type: ${cluster.errorType}
-Number of Affected Tests: ${cluster.count}
-Example Tests:
-- ${testTitles}${moreTests}
+${others.length} more test(s) failed the same way. Give one answer that covers all of them.
 
-Example Error:
-${cluster.tests[0].error || 'Unknown error'}
-
-Provide a brief, actionable suggestion to fix these failures.`;
+${titles.join('\n')}`;
   }
 
   private buildSuiteHealthPrompt(

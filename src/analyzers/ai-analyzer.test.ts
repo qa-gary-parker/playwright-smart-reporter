@@ -549,39 +549,35 @@ describe('AIAnalyzer', () => {
     });
   });
 
-  describe('analyzeClusters', () => {
-    it('skips analysis when no clusters', async () => {
-      vi.stubEnv('ANTHROPIC_API_KEY', 'key');
-      const analyzer = new AIAnalyzer();
-
-      await analyzer.analyzeClusters([]);
-
-      expect(mockFetch).not.toHaveBeenCalled();
-    });
-
-    it('skips analysis when no API keys are set', async () => {
-      const analyzer = new AIAnalyzer();
-      const clusters = [createFailureCluster()];
-
-      await analyzer.analyzeClusters(clusters);
-
-      expect(mockFetch).not.toHaveBeenCalled();
-    });
-
-    it('analyzes clusters and attaches suggestions', async () => {
+  describe('analyzeFailed with clusters', () => {
+    async function promptFor(cluster: FailureCluster) {
       vi.spyOn(console, 'log').mockImplementation(() => {});
       vi.stubEnv('ANTHROPIC_API_KEY', 'key');
       mockFetch.mockResolvedValueOnce(mockAnthropicResponse('Cluster suggestion'));
-
-      const analyzer = new AIAnalyzer();
-      const clusters = [createFailureCluster()];
-
-      await analyzer.analyzeClusters(clusters);
-
+      await new AIAnalyzer().analyzeFailed(cluster.tests, [cluster]);
       expect(mockFetch).toHaveBeenCalledTimes(1);
-      const body = JSON.parse(mockFetch.mock.calls[0][1].body);
-      expect(body.messages[0].content).toContain('Timeout Error');
-      expect(clusters[0].aiSuggestion).toBe('Cluster suggestion');
+      return JSON.parse(mockFetch.mock.calls[0][1].body).messages[0].content;
+    }
+    const failures = (count: number) =>
+      Array.from({ length: count }, (_, i) => createTestResult({ title: `test ${i + 1}`, status: 'failed', error: 'Error', aiPrompt: `prompt ${i + 1}` }));
+
+    it('sends the prompt of the test unchanged for a cluster of one', async () => {
+      expect(await promptFor(createFailureCluster({ tests: failures(1) }))).toBe('prompt 1');
+    });
+
+    it('sends the prompt of the first test and names up to five of the others', async () => {
+      expect(await promptFor(createFailureCluster({ count: 8, tests: failures(8) }))).toBe(`prompt 1
+
+# Other tests with the same failure
+
+7 more test(s) failed the same way. Give one answer that covers all of them.
+
+- test 2
+- test 3
+- test 4
+- test 5
+- test 6
+- ... and 2 more`);
     });
   });
 
@@ -671,25 +667,23 @@ Error: api_key=[REDACTED] [REDACTED]
 Provide a brief, actionable suggestion to fix this failure.`);
     });
 
-    it('redacts the example error in the cluster prompt', async () => {
+    it('redacts the test names added to the prompt of a cluster', async () => {
       vi.spyOn(console, 'log').mockImplementation(() => {});
       mockFetch.mockResolvedValueOnce(mockOpenAIResponse('suggestion'));
 
-      await new AIAnalyzer(undefined, ENV).analyzeClusters([
-        createFailureCluster({ tests: [createTestResult({ status: 'failed', error: LEAKY_ERROR })] }),
-      ]);
+      const tests = [
+        createTestResult({ status: 'failed', aiPrompt: 'prompt' }),
+        createTestResult({ status: 'failed', title: `logs in with ${LEAKY_ERROR}` }),
+      ];
+      await new AIAnalyzer(undefined, ENV).analyzeFailed(tests, [createFailureCluster({ count: 2, tests })]);
 
-      expect(sentPrompt()).toBe(`Analyze this group of similar test failures and suggest a fix. Be concise (2-3 sentences max).
+      expect(sentPrompt()).toBe(`prompt
 
-Error Type: Timeout Error
-Number of Affected Tests: 1
-Example Tests:
-- Test 1
+# Other tests with the same failure
 
-Example Error:
-Error: api_key=[REDACTED] [REDACTED]
+1 more test(s) failed the same way. Give one answer that covers all of them.
 
-Provide a brief, actionable suggestion to fix these failures.`);
+- logs in with Error: api_key=[REDACTED] [REDACTED]`);
     });
 
     it('redacts the aiPrompt piped to the Claude CLI', async () => {

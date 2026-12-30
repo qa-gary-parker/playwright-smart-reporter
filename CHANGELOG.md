@@ -4,6 +4,9 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- **AI analysis asks once per failure cluster.** It asked once for each failed test and again for each cluster. The tests of a cluster now share one answer, so a run with many similar failures sends fewer requests. The prompt has the full context of the first test and the titles of up to five others.
+
 ## [4.2.3] - 2026-12-30
 
 A quality gate that passed on 4.2.2 can now fail. A gate rule with a value of the wrong type, such as `noNewFailures: "true"`, `minPassRate: "95"` or `maxFailures: false`, stops with an error. To turn a number rule off, remove it.

@@ -316,11 +316,11 @@ describe('AI analysis', () => {
   };
 
   // spawnSync would block this process, so the stub could not answer while the suite runs.
-  async function runFailing(out: string, options: object) {
+  async function runFailing(out: string, options: object, args = ['--grep', 'fails when asked'], env: Record<string, string> = {}) {
     prompts = [];
-    const run = spawn(process.execPath, [CLI, 'test', `--config=${CONFIG}`, '--grep', 'fails when asked'], {
+    const run = spawn(process.execPath, [CLI, 'test', `--config=${CONFIG}`, ...args], {
       cwd: ROOT,
-      env: { ...process.env, ACCEPTANCE_OUT: out, ACCEPTANCE_OPTIONS: JSON.stringify(options), ...AI_ENV },
+      env: { ...process.env, ACCEPTANCE_OUT: out, ACCEPTANCE_OPTIONS: JSON.stringify(options), ...AI_ENV, ...env },
       stdio: 'ignore',
     });
     const status = await new Promise<number | null>((resolve, reject) => {
@@ -338,13 +338,27 @@ describe('AI analysis', () => {
     expect(data.ai).toEqual({ analysisOff: true, summaryOff: true });
   }, 60_000);
 
-  it('with enableAIRecommendations: true, sends the failure, cluster and suite health prompts with secrets redacted', async () => {
+  it('with enableAIRecommendations: true, sends the failure and suite health prompts with secrets redacted', async () => {
     const { status, data } = await runFailing(path.join(tmp, 'ai-on'), { enableAIRecommendations: true, ai: { baseUrl } });
 
     expect(status).toBe(1);
-    expect(prompts.map((p) => p.includes('api_key=[REDACTED] [REDACTED]'))).toEqual([true, true, false]);
+    expect(prompts.map((p) => p.includes('api_key=[REDACTED] [REDACTED]'))).toEqual([true, false]);
     expect(prompts.filter((p) => /abcd1234efgh|tokenvalue-12345678/.test(p))).toEqual([]);
     expect(data.ai).toEqual({ suiteHealthSummary: 'stub suggestion', provider: 'openai', model: 'gpt-4o-mini' });
+  }, 60_000);
+
+  it('asks once per cluster, and the tests of a cluster share the answer', async () => {
+    const { data } = await runFailing(
+      path.join(tmp, 'ai-clusters'),
+      { enableAIRecommendations: true, enableAISuiteHealth: false, ai: { baseUrl } },
+      ['--retries=0'],
+      { ACCEPTANCE_MATCH: 'cluster.fixtures.ts' },
+    );
+
+    expect(prompts.length).toBe(3);
+    expect(prompts.filter((p) => p.includes('\n# Other tests with the same failure\n')).map((p) => p.split('\n').pop())).toEqual(['- cart 2087 is empty']);
+    expect(data.clusters.map((c) => [c.testIds.length, c.aiSuggestion])).toEqual([[1, 'stub suggestion'], [1, 'stub suggestion'], [2, 'stub suggestion']]);
+    expect(data.tests.filter((t) => t.status !== 'passed').map((t) => t.aiSuggestion)).toEqual(Array(4).fill('stub suggestion'));
   }, 60_000);
 
   it('lists every attempt of the failure in its prompt, with the step they failed at', async () => {
