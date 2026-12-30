@@ -429,6 +429,44 @@ describe('known failures', () => {
   });
 });
 
+describe('history drilldown', () => {
+  it.each([
+    ['in the folder name', 'reports/{project}/history.json'],
+    ['in the file name', 'reports/{project}-history.json'],
+  ])('embeds the snapshots of past runs with {project} %s', async (_, historyFile) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'smart-drilldown-'));
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    let snapshots: ReportData['historySnapshots'];
+    const run = async (runId: string) => {
+      const results: TestResult[] = [];
+      const test = {
+        id: 'pay', title: 'pay', retries: 0, expectedStatus: 'passed', results, repeatEachIndex: 0, tags: [], annotations: [],
+        location: { file: path.join(dir, 'pay.spec.ts'), line: 1, column: 1 },
+        titlePath: () => ['', 'pay.spec.ts', 'pay'],
+        outcome: () => 'expected',
+      } as unknown as TestCase;
+      const reporter = new SmartReporter({
+        historyFile, runId, projectName: 'shop', enableHistoryDrilldown: true,
+        onData: (data) => { snapshots = data.historySnapshots; },
+      });
+      reporter.onBegin({ rootDir: dir } as FullConfig, { allTests: () => [test] } as unknown as Suite);
+      const result = { retry: 0, status: 'passed', duration: 5, startTime: new Date(), errors: [], attachments: [], steps: [], stdout: [], stderr: [] } as unknown as TestResult;
+      results.push(result);
+      await reporter.onTestEnd(test, result);
+      await reporter.onEnd({ status: 'passed', duration: 5 } as FullResult);
+    };
+    try {
+      await run('ci-1');
+      await run('ci-2');
+
+      expect(Object.keys(snapshots ?? {})).toEqual(['run-ci-1']);
+    } finally {
+      vi.restoreAllMocks();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe('onData', () => {
   let dir: string;
   let warn: MockInstance<typeof console.warn>;

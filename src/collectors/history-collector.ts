@@ -163,7 +163,7 @@ export class HistoryCollector {
     });
   }
 
-  private historyPath(): string {
+  historyPath(): string {
     return path.resolve(this.outputDir, this.options.historyFile);
   }
 

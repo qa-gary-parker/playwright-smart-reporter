@@ -1448,7 +1448,7 @@ Composite score (0-100) from three factors:
 
 | Factor | Weight | Description |
 |---|---|---|
-| Flakiness | 40% | Inverse of flakiness score |
+| Flakiness | 40% | Inverse of flakiness score. A test that passed with fewer than 5 runs gets the full score |
 | Performance | 30% | Execution time consistency |
 | Reliability | 30% | Pass rate from history |
 
@@ -1707,7 +1707,7 @@ jobs:
           name: smart-report
           path: smart-report.html
 
-      - uses: qa-gary-parker/playwright-smart-reporter@v4.2.2
+      - uses: qa-gary-parker/playwright-smart-reporter@v4.2.3
         if: always()
         with:
           data: smart-report-data.json
@@ -1744,7 +1744,7 @@ The `github` command can open one GitHub issue for each New failure cluster (see
       issues: write
     steps:
       # ...
-      - uses: qa-gary-parker/playwright-smart-reporter@v4.2.2
+      - uses: qa-gary-parker/playwright-smart-reporter@v4.2.3
         if: always() && github.ref == 'refs/heads/main'
         with:
           data: smart-report-data.json

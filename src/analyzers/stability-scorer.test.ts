@@ -149,6 +149,18 @@ describe('StabilityScorer', () => {
 
         expect(test.stabilityScore?.flakiness).toBe(100);
       });
+
+      it.each([
+        ['a passing test with too few runs', 'passed', 'insufficient-history', 100],
+        ['a failing test with too few runs', 'failed', 'insufficient-history', 50],
+        ['a passing test with enough runs', 'passed', 'stable', 50],
+      ] as const)('scores the flakiness of %s', (_, status, flakinessStatus, expected) => {
+        const test = createTestResult({ status, flakinessStatus, flakinessScore: 0.5 });
+
+        scorer.scoreTest(test);
+
+        expect(test.stabilityScore?.flakiness).toBe(expected);
+      });
     });
 
     describe('grade calculation', () => {

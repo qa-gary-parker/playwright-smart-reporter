@@ -1,4 +1,5 @@
 import type { TestResultData, StabilityScore, ThresholdConfig } from '../types';
+import { isPassedTest } from '../utils/flakiness';
 
 /**
  * Calculates comprehensive stability scores for tests and test suites
@@ -58,6 +59,8 @@ export class StabilityScorer {
    */
   private calculateFlakinessScore(test: TestResultData): number {
     if (test.flakinessScore === undefined) return 100; // New test, assume stable
+    // One old failure weighs too much in a short history. A failing test keeps its score, so its grade does not rise.
+    if (test.flakinessStatus === 'insufficient-history' && isPassedTest(test)) return 100;
 
     // Convert flakiness score (0-1, higher is worse) to stability score (0-100, higher is better)
     return Math.round((1 - test.flakinessScore) * 100);

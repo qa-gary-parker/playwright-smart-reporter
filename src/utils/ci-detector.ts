@@ -51,7 +51,8 @@ export function detectCIInfo(): CIInfo | undefined {
   if (env.JENKINS_URL) {
     return {
       provider: 'jenkins',
-      branch: env.GIT_BRANCH || env.BRANCH_NAME,
+      // Set on multibranch pull request builds, where the other two are PR-<id>
+      branch: env.CHANGE_BRANCH || env.GIT_BRANCH || env.BRANCH_NAME,
       commit: env.GIT_COMMIT?.slice(0, 8),
       buildId: env.BUILD_NUMBER,
       sha: env.GIT_COMMIT,
