@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [4.3.0] - 2026-12-30
+
 ### Added
 - **The report folder has every file the report links to.** Videos and files attached with a `path` were links into `test-results/`, so they broke when the report moved. The reporter now copies them to `attachments/` next to the report. The report folder is larger by the size of these files (#144).
 - **The Failures queue and the PDF label each cluster New, Recurring or Regressed.** Only Insights showed the label.
@@ -11,6 +13,7 @@ All notable changes to this project will be documented in this file.
 ### Changed
 - **The PDF prints the whole name of a failure cluster.** It cut names at 60 characters. Long names now wrap.
 - **AI analysis asks once per failure cluster.** It asked once for each failed test and again for each cluster. The tests of a cluster now share one answer, so a run with many similar failures sends fewer requests. The prompt has the full context of the first test and the titles of up to five others.
+- **Python package 1.2.0:** `playwright-smart-reporter-python` ships the report page of 4.3.0. Version 1.1.0 has the page of 4.0.0.
 
 ## [4.2.3] - 2026-12-30
 
