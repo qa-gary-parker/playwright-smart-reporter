@@ -691,6 +691,17 @@ test('metadata columns line up under their headers, and a test without values ha
   }
 });
 
+test('the Failures queue shows the whole New or Recurring label of each cluster', async ({ page }) => {
+  await page.goto(url('screen=failures&mode=light'));
+  const groups = page.getByRole('tree', { name: 'Failures' }).locator('.group');
+  const labels = groups.locator('.signal');
+  await expect(labels).toHaveText(['New', ...Array(6).fill('Recurring, 4 runs')]);
+  await expect(labels.nth(1)).toHaveAttribute('title', 'Since 6 Aug at a1b2c3d4');
+  const cut = await groups.evaluateAll((gs) =>
+    gs.filter((g) => [...g.querySelectorAll('.signal, .group__meta')].some((e) => e.scrollWidth > e.clientWidth || e.getBoundingClientRect().right > g.getBoundingClientRect().right)).length);
+  expect(cut).toBe(0);
+});
+
 test('a known failure cluster is labelled in the list, the top bar, Insights and the detail, and signal:known finds its tests', async ({ page }) => {
   await page.addInitScript(() => {
     let value: unknown;
@@ -714,7 +725,7 @@ test('a known failure cluster is labelled in the list, the top bar, Insights and
 
   await page.goto(url('mode=light', `#/q/failures?q=${encodeURIComponent('signal:known')}`));
   await expect(page.locator('.pane__count')).toHaveText('2');
-  await expect(tree.getByRole('treeitem').locator('.signal')).toHaveText(['Known', 'Known']);
+  await expect(tree.getByRole('treeitem').locator('.signal')).toHaveText(['Recurring, 4 runs', 'Known', 'Known']);
   await tree.getByRole('treeitem', { level: 2 }).first().click();
   const label = page.getByRole('article', { name: 'Test detail' }).locator('.signal', { hasText: 'Known' });
   await expect(label).toHaveText('Known failure · QA-7');

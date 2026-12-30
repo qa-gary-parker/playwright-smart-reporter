@@ -1,6 +1,7 @@
 import type { ReportData, ReportTest } from '../../report-data/schema';
 import type { ClusterTracking, CommitRange, KnownFailure } from '../../types';
 import { isFailedTest } from '../../utils/flakiness';
+import { clusterStatusLabel } from '../../utils/formatters';
 import { computeRunStats } from '../../utils/run-stats';
 import type { TestStatus } from '../components';
 
@@ -78,11 +79,10 @@ export function knownTitle(k: KnownFailure): string | undefined {
 }
 
 export function clusterLabel(t: ClusterTracking): { text: string; title?: string } {
-  const range = t.commits && commitsLabel(t.commits).title;
-  if (t.status === 'new') return { text: 'New', title: range };
-  if (t.status === 'regressed') return { text: 'Regressed', title: range };
+  const text = clusterStatusLabel(t);
+  if (t.status !== 'recurring') return { text, title: t.commits && commitsLabel(t.commits).title };
   const lastPassed = t.commits?.lastPassed ? `, last passed at ${t.commits.lastPassed.commit}` : '';
-  return { text: `Recurring, ${plural(t.runs, 'run')}`, title: `Since ${formatDate(t.since)}${t.sinceCommit ? ` at ${t.sinceCommit}` : ''}${lastPassed}` };
+  return { text, title: `Since ${formatDate(t.since)}${t.sinceCommit ? ` at ${t.sinceCommit}` : ''}${lastPassed}` };
 }
 
 // Quote separators and line breaks; prefix formula characters so spreadsheets show them as text.
