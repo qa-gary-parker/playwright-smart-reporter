@@ -226,6 +226,15 @@ describe('detectCIInfo', () => {
 
       expect(info?.branch).toBe('develop');
     });
+
+    it('uses the source branch of a multibranch pull request build', () => {
+      process.env.JENKINS_URL = 'https://jenkins.example.com';
+      process.env.GIT_BRANCH = 'PR-12';
+      process.env.BRANCH_NAME = 'PR-12';
+      process.env.CHANGE_BRANCH = 'feat/pay';
+
+      expect(detectCIInfo()?.branch).toBe('feat/pay');
+    });
   });
 
   describe('Azure DevOps', () => {

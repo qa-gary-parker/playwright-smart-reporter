@@ -773,8 +773,7 @@ class SmartReporter implements Reporter {
 	      try {
 	        const history = this.historyCollector.getHistory();
 	        const runFiles = history.runFiles || {};
-	        const historyPath = path.resolve(this.outputDir, this.options.historyFile ?? 'test-history.json');
-	        const historyDir = path.dirname(historyPath);
+	        const historyDir = path.dirname(this.historyCollector.historyPath());
 
 	        historyRunSnapshots = {};
 	        for (const [runId, rel] of Object.entries(runFiles)) {

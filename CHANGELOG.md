@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- **A short history does not lower the stability grade of a passing test.** A test that failed once and then passed had grade B. A test that passed now gets the full flakiness score until it has 5 runs. A failing test keeps its grade.
+- **Drilldown works with `{project}` in a folder name.** With a `historyFile` such as `reports/{project}/history.json`, the report did not show the tests of past runs.
+- **Jenkins pull request builds show the source branch.** Multibranch builds showed `PR-<id>`.
+
 ## [4.2.2] - 2026-12-29
 
 A quality gate that passed on 4.2.1 can now fail. When every rule in the gate config is off, `playwright-smart-reporter gate` and `gate.js` exit 1. They printed `PASSED (0 of 0 rules passed)` and exited 0 before.

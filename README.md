@@ -1448,7 +1448,7 @@ Composite score (0-100) from three factors:
 
 | Factor | Weight | Description |
 |---|---|---|
-| Flakiness | 40% | Inverse of flakiness score |
+| Flakiness | 40% | Inverse of flakiness score. A test that passed with fewer than 5 runs gets the full score |
 | Performance | 30% | Execution time consistency |
 | Reliability | 30% | Pass rate from history |
 
