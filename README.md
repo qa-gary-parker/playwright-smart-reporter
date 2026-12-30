@@ -1309,8 +1309,9 @@ A cloud key wins over `OLLAMA_*`. When that happens, the reporter prints a warni
 
 #### What the provider receives
 
-- One prompt per failed test: the test name and location, the error message and stack, stdout and stderr, the possible first anomaly, each attempt's status, duration and first error line with the step where they failed (when the test ran more than once), the page snapshot from `error-context.md`, and the test source around the failure. The prompt is capped at 200,000 characters.
-- One prompt per failure cluster: the cluster's error type, up to five test titles, and the first test's error.
+- One prompt per failure cluster, built from its first test: the test name and location, the error message and stack, stdout and stderr, the possible first anomaly, each attempt's status, duration and first error line with the step where they failed (when the test ran more than once), the page snapshot from `error-context.md`, and the test source around the failure. The prompt is capped at 200,000 characters.
+  For a cluster with more tests, the prompt also has the titles of up to five of them. Every test in the cluster shows the same answer.
+- One prompt for each failed test that is in no cluster: an expected failure (`test.fail()`), or every failed test when `enableFailureClustering` is `false`.
 - One prompt for the suite health summary: run counts, the pass rate trend, cluster error types, and titles of flaky and slow tests.
 
 The reporter redacts every prompt before it sends it, for every provider:
@@ -1327,7 +1328,7 @@ Limits of redaction:
 #### Limits and failure behaviour
 
 - AI never fails a test run. If the model is unreachable, does not respond within `timeoutMs`, or uses up `maxTotalMs`, the reporter prints one warning. It skips the rest of the analysis and still writes the report. Suggestions made before the stop stay in the report.
-- Failures go to the model three at a time. A slow local model may run out of `maxTotalMs` on a large failure set. Raise `timeoutMs` and `maxTotalMs` for CPU-only machines.
+- Prompts go to the model three at a time. A slow local model may run out of `maxTotalMs` on a large failure set. Raise `timeoutMs` and `maxTotalMs` for CPU-only machines.
 - An HTTP 404 from an OpenAI-compatible server usually means the model does not exist there. For Ollama, run `ollama pull <model>`.
 - `OLLAMA_HOST` accepts the same forms as Ollama: `0.0.0.0`, `host:port`, `http://host:port`, or a URL that ends in `/v1`.
 
