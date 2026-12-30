@@ -276,7 +276,7 @@ With AI off or without a provider, every failed test still has **Copy AI prompt*
 
 ### Failure Clustering
 
-Failures with the same fingerprint form one cluster. The Failures queue groups by cluster, Insights lists the clusters, and AI analysis and the PDF report use them. Expected failures (`test.fail()`) are not clustered. Set `enableFailureClustering: false` to turn clustering off.
+Failures with the same fingerprint form one cluster. The Failures queue groups by cluster and shows the label of each one (see [Clusters across runs](#clusters-across-runs)), Insights lists the clusters, and AI analysis and the PDF report use them. Expected failures (`test.fail()`) are not clustered. Set `enableFailureClustering: false` to turn clustering off.
 
 The fingerprint has four parts:
 - The error class, or the Playwright matcher, such as `toBeVisible`.
@@ -301,6 +301,8 @@ History saves the cluster id of each failed test. The reporter compares each clu
 - **New:** no run in history has the cluster.
 - **Recurring, N runs:** the cluster failed in the runs before this one. N counts the runs since the cluster last went away, this run included. The label's tooltip gives the start of the first of those runs, and its commit when CI gives one.
 - **Regressed:** the cluster went away in an earlier run and came back in this run.
+
+The label is in the Failures queue, in Insights and in the PDF.
 
 A cluster went away in a run when one of its tests passed and no test failed with it. A run where none of its tests ran does not count.
 

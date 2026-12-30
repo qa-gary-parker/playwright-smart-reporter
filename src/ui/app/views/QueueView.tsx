@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { Button, EmptyState, FilterToken, GroupHeader, Icon, Kbd, ListRow, Menu, SplitPane, type Signal } from '../../components';
-import { displayStatus, formatDuration, location, titlePath, type ReportTest } from '../data';
+import { clusterLabel, displayStatus, formatDuration, location, titlePath, type ReportTest } from '../data';
 import { formatQuery, matchesQuery, parseQuery } from '../filters';
 import { GROUP_BYS, GROUPINGS, groupTests, type GroupBy } from '../grouping';
 import { QUEUES, type QueueId } from '../queues';
@@ -12,7 +12,7 @@ const ROW = 32;
 const GROUP = 28;
 const OVERSCAN = 12;
 
-type Item = { kind: 'group'; key: string; label: string; count: number; mono: boolean; open: boolean; meta?: string } | { kind: 'test'; test: ReportTest; group: string };
+type Item = { kind: 'group'; key: string; label: string; count: number; mono: boolean; open: boolean; meta?: string; status?: ReturnType<typeof clusterLabel> } | { kind: 'test'; test: ReportTest; group: string };
 
 const ROW_SIGNALS: Signal[] = ['known', 'new-failure', 'regression', 'flaky', 'quarantined', 'slow'];
 
@@ -36,7 +36,7 @@ export function useQueueModel(queue: QueueId, q: string, group: GroupBy | undefi
       const open = !closed.has(g.key);
       const cluster = by === 'cluster' ? data.value.clusters.find((c) => c.id === g.key) : undefined;
       const meta = [cluster?.category, cluster?.known && 'Known', cluster?.known?.ticket].filter(Boolean).join(' · ') || undefined;
-      if (by !== 'none') items.push({ kind: 'group', key: g.key, label: g.label, count: g.tests.length, mono: g.mono, open, meta });
+      if (by !== 'none') items.push({ kind: 'group', key: g.key, label: g.label, count: g.tests.length, mono: g.mono, open, meta, status: cluster?.tracking && clusterLabel(cluster.tracking) });
       if (open || by === 'none') {
         for (const t of g.tests) {
           items.push({ kind: 'test', test: t, group: g.key });
@@ -153,7 +153,7 @@ function TestTree({ model, selected, onSelect, label }: { model: QueueModel; sel
           return (
             <div class="vlist__item" style={{ transform: `translateY(${offsets[i]}px)` }} key={it.kind === 'group' ? `g:${it.key}` : `t:${it.group}:${it.test.testId}`}>
               {it.kind === 'group' ? (
-                <GroupHeader label={it.label} count={it.count} mono={it.mono} meta={it.meta} expanded={it.open} onToggle={() => toggle(it.key)} />
+                <GroupHeader label={it.label} count={it.count} mono={it.mono} meta={it.meta} status={it.status} expanded={it.open} onToggle={() => toggle(it.key)} />
               ) : (
                 <ListRow
                   status={displayStatus(it.test)}

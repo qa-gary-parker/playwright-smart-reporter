@@ -1,3 +1,5 @@
+import type { ClusterTracking } from '../types';
+
 /**
  * Utility functions for formatting durations, dates, and other display values
  */
@@ -50,4 +52,10 @@ export function formatPercent(value: number): string {
  */
 export function formatNumber(value: number): string {
   return value.toLocaleString();
+}
+
+export function clusterStatusLabel(t: ClusterTracking): string {
+  if (t.status === 'new') return 'New';
+  if (t.status === 'regressed') return 'Regressed';
+  return `Recurring, ${t.runs} run${t.runs === 1 ? '' : 's'}`;
 }

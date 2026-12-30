@@ -437,6 +437,31 @@ describe('executive-pdf', () => {
     expectDrawn(lines, ['Failure Clusters & AI Recommendations', 'ConnectionError', '1 test affected', 'Test One', FOOTER]);
   });
 
+  it('labels each cluster from its tracking and prints its whole name', () => {
+    const test = createTestResult({ testId: 'fail-1', status: 'failed', outcome: 'unexpected', error: 'boom' });
+    const since = '2026-01-01T00:00:00.000Z';
+    const name = "toHaveText on getByRole('heading', { level: 1 }) at checkout/payments/saved-card.spec.ts:142";
+    const cluster = (id: string, errorType: string, tracking?: FailureCluster['tracking']): FailureCluster => ({ id, errorType, count: 1, tests: [test], tracking });
+    const failureClusters = [
+      cluster('c1', name, { status: 'new', runs: 1, since, trend: [0, 1] }),
+      cluster('c2', 'Timeout', { status: 'recurring', runs: 4, since, trend: [1, 1] }),
+      cluster('c3', 'Crash', { status: 'regressed', runs: 1, since, trend: [0, 1] }),
+      cluster('c4', 'Untracked'),
+    ];
+    const lines = pdfLines(generateExecutivePdf(createBasicData({ results: [test], failureClusters }), tmpDir));
+    const section = lines.slice(lines.indexOf('Failure Clusters & AI Recommendations') + 1);
+    const affected = section.indexOf('New  ·  1 test affected');
+    const squash = (s: string) => s.replace(/\s/g, ''); // the name wraps
+    expect(squash(section.slice(0, affected).join(''))).toBe(squash(name));
+    expect(section.slice(affected + 1)).toEqual([
+      'Test One',
+      'Timeout', 'Recurring, 4 runs  ·  1 test affected', 'Test One',
+      'Crash', 'Regressed  ·  1 test affected', 'Test One',
+      'Untracked', '1 test affected', 'Test One',
+      FOOTER, expect.stringMatching(/^Page 2 /),
+    ]);
+  });
+
   it('creates output directory if it does not exist', () => {
     const nestedDir = path.join(tmpDir, 'nested', 'output');
     const result = generateExecutivePdf(createBasicData(), nestedDir);

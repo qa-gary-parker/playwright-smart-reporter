@@ -13,6 +13,7 @@ import type {
   PdfFontConfig,
 } from '../types';
 import { isFailedTest } from '../utils/flakiness';
+import { clusterStatusLabel } from '../utils/formatters';
 import { computeRunStats, formatPassRate, runStabilityGrade } from '../utils/run-stats';
 import { isWarning, ruleLabel } from '../gates/quality-gate-reporter';
 
@@ -914,7 +915,10 @@ function drawFailureClusters(doc: PDFKit.PDFDocument, clusters: FailureCluster[]
   y += 18;
 
   for (const cluster of clusters.slice(0, 6)) {
-    const blockH = cluster.aiSuggestion ? 70 : 40;
+    doc.font(FONT_BOLD).fontSize(8);
+    const nameWidth = CONTENT_W * 0.6;
+    const extraNameH = doc.heightOfString(cluster.errorType, { width: nameWidth }) - doc.currentLineHeight(true);
+    const blockH = (cluster.aiSuggestion ? 70 : 40) + extraNameH;
     y = ensureSpace(doc, y, blockH, version, scheme, footerText);
 
     // Cluster header
@@ -924,24 +928,26 @@ function drawFailureClusters(doc: PDFKit.PDFDocument, clusters: FailureCluster[]
 
     // Error type + count
     doc.font(FONT_BOLD).fontSize(8).fillColor(scheme.bodyText);
-    doc.text(truncate(cluster.errorType, 60), MARGIN + 12, y + 6, { width: CONTENT_W * 0.6 });
+    doc.text(cluster.errorType, MARGIN + 12, y + 6, { width: nameWidth });
     doc.font(FONT_REGULAR).fontSize(7).fillColor(scheme.mutedText);
-    doc.text(`${cluster.count} test${cluster.count === 1 ? '' : 's'} affected`, MARGIN + CONTENT_W * 0.6 + 12, y + 7, { width: CONTENT_W * 0.35, align: 'right' });
+    const affected = `${cluster.count} test${cluster.count === 1 ? '' : 's'} affected`;
+    doc.text(cluster.tracking ? `${clusterStatusLabel(cluster.tracking)}  ·  ${affected}` : affected, MARGIN + CONTENT_W * 0.6 + 12, y + 7, { width: CONTENT_W * 0.35, align: 'right' });
 
     // Affected test names
     const testNames = cluster.tests.slice(0, 3).map(t => t.title).join(', ');
     doc.font(FONT_REGULAR).fontSize(7).fillColor(scheme.mutedText);
-    doc.text(truncate(testNames, 100), MARGIN + 12, y + 20, { width: CONTENT_W - 24 });
+    doc.text(truncate(testNames, 100), MARGIN + 12, y + 20 + extraNameH, { width: CONTENT_W - 24 });
 
     // AI suggestion
     if (cluster.aiSuggestion) {
-      const aiY = y + 36;
-      doc.roundedRect(MARGIN + 12, aiY, CONTENT_W - 24, blockH - 42, 3).fill(scheme.cardBg);
-      doc.rect(MARGIN + 12, aiY, 3, blockH - 42).fill(scheme.accentBlue);
+      const aiY = y + 36 + extraNameH;
+      const aiH = blockH - extraNameH - 42;
+      doc.roundedRect(MARGIN + 12, aiY, CONTENT_W - 24, aiH, 3).fill(scheme.cardBg);
+      doc.rect(MARGIN + 12, aiY, 3, aiH).fill(scheme.accentBlue);
       doc.font(FONT_BOLD).fontSize(6.5).fillColor(scheme.accentBlue);
       doc.text('AI', MARGIN + 20, aiY + 3, { width: 14 });
       doc.font(FONT_REGULAR).fontSize(7).fillColor(scheme.bodyText);
-      doc.text(truncate(cluster.aiSuggestion, 160), MARGIN + 34, aiY + 3, { width: CONTENT_W - 58, height: blockH - 48 });
+      doc.text(truncate(cluster.aiSuggestion, 160), MARGIN + 34, aiY + 3, { width: CONTENT_W - 58, height: aiH - 6 });
     }
 
     doc.restore();

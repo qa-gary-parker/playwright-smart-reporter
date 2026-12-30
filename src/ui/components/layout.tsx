@@ -95,6 +95,7 @@ export function GroupHeader({
   label,
   count,
   meta,
+  status,
   expanded,
   onToggle,
   mono = false,
@@ -102,6 +103,7 @@ export function GroupHeader({
   label: string;
   count: number;
   meta?: ComponentChildren;
+  status?: { text: string; title?: string };
   expanded: boolean;
   onToggle: () => void;
   mono?: boolean;
@@ -128,6 +130,7 @@ export function GroupHeader({
       <span class={cx('group__label', mono && 'mono')}>{label}</span>
       <span class="group__count">{count}</span>
       {meta && <span class="group__meta">{meta}</span>}
+      {status && <span class="signal" title={status.title}>{status.text}</span>}
     </div>
   );
 }
