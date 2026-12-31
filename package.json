@@ -132,5 +132,11 @@
     "cross-spawn": "^7.1.2",
     "pdfkit": "^0.16.0",
     "v8-to-istanbul": "^9.3.0"
+  },
+  "overrides": {
+    "test-exclude": {
+      "glob": "^15.0.14",
+      "minimatch": "^11.0.8"
+    }
   }
 }
