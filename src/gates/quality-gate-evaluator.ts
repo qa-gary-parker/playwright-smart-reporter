@@ -21,30 +21,43 @@ type GateClusters = Array<Pick<ReportCluster, 'testIds' | 'tracking' | 'known'>>
 
 const gradeMap: Record<string, number> = { A: 5, B: 4, C: 3, D: 2, F: 1 };
 
-export const GATE_RULES = ['maxFailures', 'minPassRate', 'maxFlakyRate', 'minStabilityGrade', 'noNewFailures', 'maxA11yViolations', 'maxA11yCritical', 'maxA11ySerious', 'minCoverage', 'maxDurationRegression', 'noNewFlaky', 'noNewClusters', 'noExpiredQuarantine'] as const satisfies ReadonlyArray<keyof QualityGateConfig>;
+type GateRule = Exclude<keyof QualityGateConfig, 'rules' | 'excludeKnownFailures'>;
+type RuleType<T> = T extends boolean ? 'boolean' : T extends number ? 'number' : 'grade';
+
+// The build fails when a rule of QualityGateConfig is missing here or has the wrong type.
+const RULE_TYPES: { [R in GateRule]-?: RuleType<NonNullable<QualityGateConfig[R]>> } = {
+  maxFailures: 'number',
+  minPassRate: 'number',
+  maxFlakyRate: 'number',
+  minStabilityGrade: 'grade',
+  noNewFailures: 'boolean',
+  maxA11yViolations: 'number',
+  maxA11yCritical: 'number',
+  maxA11ySerious: 'number',
+  minCoverage: 'number',
+  maxDurationRegression: 'number',
+  noNewFlaky: 'boolean',
+  noNewClusters: 'boolean',
+  noExpiredQuarantine: 'boolean',
+};
+export const GATE_RULES = Object.keys(RULE_TYPES) as GateRule[];
 const SCOPE_KEYS = ['tag', 'project', 'file', 'owner'] as const satisfies ReadonlyArray<keyof QualityGateScope>;
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const BOOLEAN_RULES = new Set<string>(['noNewFailures', 'noNewFlaky', 'noNewClusters', 'noExpiredQuarantine']);
-const NUMBER_RULES = new Set<string>(['maxFailures', 'minPassRate', 'maxFlakyRate', 'maxA11yViolations', 'maxA11yCritical', 'maxA11ySerious', 'minCoverage', 'maxDurationRegression']);
 const STABILITY_GRADES = new Set(['A', 'B', 'C', 'D']);
 
 /** Throws when a rule value has the wrong type (so "true" cannot silently pass the gate). */
-function assertRuleValue(rule: string, value: unknown, at: string): void {
-  if (BOOLEAN_RULES.has(rule)) {
+function assertRuleValue(rule: GateRule, value: unknown, at: string): void {
+  const type = RULE_TYPES[rule];
+  if (type === 'boolean') {
     if (typeof value !== 'boolean') throw new Error(`${at} must be true or false (got ${JSON.stringify(value)}).`);
-    return;
-  }
-  if (NUMBER_RULES.has(rule)) {
+  } else if (type === 'number') {
     if (typeof value !== 'number' || !Number.isFinite(value)) throw new Error(`${at} must be a finite number (got ${JSON.stringify(value)}).`);
-    return;
-  }
-  if (rule === 'minStabilityGrade') {
-    if (typeof value !== 'string' || !STABILITY_GRADES.has(value)) throw new Error(`${at} must be "A", "B", "C", or "D" (got ${JSON.stringify(value)}).`);
+  } else if (typeof value !== 'string' || !STABILITY_GRADES.has(value)) {
+    throw new Error(`${at} must be "A", "B", "C", or "D" (got ${JSON.stringify(value)}).`);
   }
 }
-
 
 /** Throws on a config the evaluator would misread, so a typo cannot pass the gate. */
 export function validateQualityGates(config: QualityGateConfig): void {
@@ -70,7 +83,7 @@ export function validateQualityGates(config: QualityGateConfig): void {
     const unknownKey = names.find((key) => !isRule(key));
     if (unknownKey) throw new Error(`unknown key "${unknownKey}" in ${at}. Known keys: id, scope, severity, ${GATE_RULES.join(', ')}.`);
     if (names.length !== 1) throw new Error(`${at} must name exactly one rule (found ${names.join(', ') || 'none'}).`);
-    assertRuleValue(names[0], rule[names[0]], `${at}.${names[0]}`);
+    assertRuleValue(names[0] as GateRule, rule[names[0]], `${at}.${names[0]}`);
     if (severity !== undefined && severity !== 'fail' && severity !== 'warn') throw new Error(`${at}.severity must be "fail" or "warn" (got ${JSON.stringify(severity)}).`);
     if (id !== undefined) {
       if (typeof id !== 'string') throw new Error(`${at}.id must be a string.`);
